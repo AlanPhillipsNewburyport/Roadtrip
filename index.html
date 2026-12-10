@@ -4,227 +4,248 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road trip companion</title>
-<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and shows miles to each stop on the route, styled like a green highway mileage sign. Similar to a trip planner or mileage tracker.">
+<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and lists how far each stop on the route is, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: practical, glanceable at a rest stop, calm.
-   IDEA: an interstate mileage sign — destinations stacked with miles to each.
-   PICTURE: the big green sign itself, plus a route strip with a "you are here" marker.
-   COLOUR and TYPE: highway green field, white sign lettering, amber accent; Overpass (Highway Gothic heir).
-   LAYOUT: one column, menu tiles, then the sign; controls below on phones. */
-:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#0f1512);--ink:light-dark(#14201a,#e9efe9);--muted:light-dark(#53615a,#9fb0a6);--card:light-dark(#fff,#18211c);--line:light-dark(#d9ded9,#2a3630);--sign:#006b45;--signd:#00553a;--amber:#ffb000}
+/* VOICE: practical, calm, built for a glance from the passenger seat.
+   IDEA: a green interstate mileage sign: town names on the left, miles on the right.
+   PICTURE: the sign itself, large, with live distances from where you are.
+   COLOUR and TYPE: highway green, white, shield red accent; Overpass (a highway-gothic cousin).
+   LAYOUT: one column, menu tiles, then the sign, then controls; same on phone and desktop. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#0c1410);--ink:light-dark(#13201a,#e9efe9);--mut:light-dark(#566159,#9fb0a5);--card:light-dark(#fff,#16201b);--line:light-dark(#d6ddd7,#2a3a31);--sign:#006b3f;--signdk:#004f2e;--red:#c8102e;--blue:#1f4e9c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:900px;margin:0 auto}
-header{background:var(--sign);color:#fff}
-header .band{padding-block:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;flex:1}
-header a{color:#fff}
-.back{font-weight:600;text-decoration:none;border:2px solid #fff;border-radius:8px;padding:6px 12px;min-height:44px;display:inline-flex;align-items:center}
-h2{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
-.sub{color:var(--muted);margin:0 0 20px}
-.menu{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
-.tile{display:block;text-decoration:none;color:#fff;background:var(--sign);border:3px solid #fff;outline:2px solid var(--sign);border-radius:14px;padding:22px 20px;min-height:120px}
-.tile b{display:block;font-size:24px;line-height:1.1;font-weight:800}
-.tile span{opacity:.85;font-size:15px}
-.tile:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:18px max(4vw,14px) 48px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header h1{font-size:clamp(24px,5vw,32px);line-height:1.05;margin:0;font-weight:800}
+.shield{flex:none;width:44px;height:48px}
+.back{display:none;border:0;background:none;color:var(--ink);font:600 16px Overpass,sans-serif;min-height:44px;padding:0 6px;cursor:pointer}
+body:not(.home) .back{display:inline-block}
+.menu{display:grid;gap:12px}
+.tile{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:#fff;background:var(--sign);border:3px solid #fff;outline:2px solid var(--sign);border-radius:12px;padding:20px 22px;font-weight:800;font-size:22px;min-height:84px}
+.tile small{display:block;font-weight:400;font-size:14px;opacity:.85}
+.tile.soon{background:var(--card);color:var(--ink);outline-color:var(--line);border-color:var(--card)}
+.tile svg{flex:none}
 .view{display:none}.view.on{display:block}
-.signwrap{background:var(--sign);border-radius:16px;padding:6px;box-shadow:0 10px 24px rgba(0,40,20,.25)}
-.sign{border:3px solid #fff;border-radius:11px;padding:14px 18px;color:#fff}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.22)}
-.row:last-child{border:0}
-.city{font-size:clamp(20px,5.5vw,28px);font-weight:800;line-height:1.1}
-.mi{font-size:clamp(26px,7vw,38px);font-weight:800;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
-.mi small{font-size:15px;font-weight:600;margin-left:4px}
-.est{grid-column:1/-1;font-size:14px;opacity:.85;white-space:normal}
-.row.next .city::after{content:"Next stop";font-size:13px;font-weight:600;background:var(--amber);color:#1b1b1b;border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:middle}
-.row.done{opacity:.5}
-.empty{padding:18px 0;font-size:18px}
-.where{margin:18px 0 6px;font-weight:600}
-.strip{position:relative;height:56px;margin:8px 0 22px}
-.strip .ln{position:absolute;left:6px;right:6px;top:22px;height:6px;background:var(--line);border-radius:3px}
-.strip .dot{position:absolute;top:17px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--sign);border:3px solid var(--bg)}
-.strip .lab{position:absolute;top:38px;font-size:13px;transform:translateX(-50%);white-space:nowrap;color:var(--muted)}
-.strip .me{position:absolute;top:6px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--amber);border:3px solid var(--ink)}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:18px}
-.panel h3{margin:0 0 8px;font-size:20px}
-.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
-button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px}
-button{background:var(--sign);color:#fff;border:0;padding:0 18px;font-weight:700;cursor:pointer}
-button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
-select,input{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;flex:1 1 220px}
-.msg{font-size:15px;color:var(--muted);margin:6px 0 0}
-.msg.err{color:light-dark(#a33,#f88)}
-.note{font-size:14px;color:var(--muted);margin-top:14px}
-.ph{border:2px dashed var(--line);border-radius:14px;padding:28px 20px;text-align:center;color:var(--muted)}
-.strip{margin-top:26px}.strip .lab.up{top:-14px}
-@media(prefers-reduced-motion:no-preference){.me{transition:left .6s ease}}
+.sign{background:var(--sign);color:#fff;border-radius:14px;border:4px solid #fff;outline:3px solid var(--sign);padding:16px 18px 10px;box-shadow:0 10px 24px -14px #0008}
+.sign .top{display:flex;justify-content:space-between;gap:8px;font-size:14px;opacity:.9;border-bottom:2px solid #ffffff55;padding-bottom:8px;margin-bottom:4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:9px 0;border-bottom:1px solid #ffffff2a}
+.row:last-child{border-bottom:0}
+.row .nm{font-weight:800;font-size:clamp(19px,4.6vw,26px);line-height:1.15}
+.row .mi{font-weight:800;font-size:clamp(24px,6vw,34px);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.row .sub{grid-column:1/-1;font-size:13px;opacity:.85;display:flex;flex-wrap:wrap;gap:4px 14px}
+.row .sub a{color:#fff}
+.row.next .nm::after{content:"Next stop";font-size:12px;font-weight:600;background:#fff;color:var(--sign);border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:middle}
+.row.past{opacity:.5}
+.empty{padding:22px 0;font-size:17px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.panel h2{font-size:19px;margin:0 0 8px}
+.muted{color:var(--mut);font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button,.btn{font:600 16px Overpass,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--sign);background:var(--sign);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.sm{min-height:40px;padding:0 10px;font-size:14px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+select,input{font:16px Overpass,sans-serif;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.inl{display:flex;gap:8px}.inl>input,.inl>select{flex:1}
+.msg{font-size:14px;margin-top:6px;min-height:1.2em}
+.msg.err{color:var(--red)}
+.where{font-weight:600}
+.stops li{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.stops{list-style:none;margin:0;padding:0}
+.stops li span{flex:1}
+.ph{text-align:center;padding:40px 16px}
+.ph h2{font-size:26px;margin:8px 0}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:no-preference){.sign .mi{transition:opacity .3s}.sign.loading .mi{opacity:.35}}
 </style>
 </head>
-<body>
-<header><div class="band"><h1>Road trip companion</h1><a class="back" id="backBtn" href="#menu" hidden>Main menu</a></div></header>
+<body class="home">
+<div class="wrap">
+<header>
+  <button class="back" id="back" aria-label="Back to menu">‹ Menu</button>
+  <svg class="shield" viewBox="0 0 44 48" aria-hidden="true"><path d="M4 6c6 2 12 2 18-2 6 4 12 4 18 2 2 14 0 30-18 40C4 36 2 20 4 6z" fill="#fff" stroke="#13201a" stroke-width="1.5"/><path d="M6 8c5 1.5 11 1.5 16-1.5C27 9.5 33 9.5 38 8l.6 7H5.4z" fill="#c8102e"/><path d="M5.4 15h33.2c.2 10-3 22-16.6 29C8.4 37 5.2 25 5.4 15z" fill="#1f4e9c"/><text x="22" y="34" text-anchor="middle" fill="#fff" font-family="Overpass,sans-serif" font-weight="800" font-size="15">70</text></svg>
+  <h1 id="title">Road trip companion</h1>
+</header>
 
-<main class="band">
-  <section class="view" id="v-menu">
-    <h2>Newburyport to Denver</h2>
-    <p class="sub">Pick a tool.</p>
-    <nav class="menu">
-      <a class="tile" href="#events"><b>Enter Events</b><span>Log stops, meals, fuel and notes</span></a>
-      <a class="tile" href="#distance"><b>Distance Calculator</b><span>Miles from here to each stop</span></a>
-      <a class="tile" href="#reports"><b>Reports</b><span>Trip summaries</span></a>
-    </nav>
-  </section>
+<section class="view on" id="v-home">
+  <nav class="menu">
+    <a class="tile soon" href="#events"><span>Enter Events<small>Log stops, meals, fuel and sights</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile soon" href="#reports"><span>Reports<small>Trip summary and daily recap</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+  </nav>
+  <p class="muted" id="homeWhere" style="margin-top:16px"></p>
+</section>
 
-  <section class="view" id="v-distance">
-    <h2>Distance Calculator</h2>
-    <p class="where" id="where">No location yet.</p>
-    <div class="strip" id="strip"></div>
-    <div class="signwrap"><div class="sign" id="sign"><div class="empty">Set your location below to see miles to each stop.</div></div></div>
+<section class="view" id="v-distance">
+  <div class="sign" id="sign" aria-live="polite">
+    <div class="top"><span id="fromLbl">Set your location below</span><span id="unitLbl">miles</span></div>
+    <div id="rows"></div>
+  </div>
 
-    <div class="panel">
-      <h3>Your location</h3>
-      <div class="ctl"><button id="gps">Use my GPS</button><button class="alt" id="copyLoc">Copy my location for Claude</button></div>
-      <p class="msg" id="gpsMsg"></p>
-      <div class="ctl">
-        <select id="town" aria-label="Pick a town along the route"><option value="">Or pick a town along the route…</option></select>
-      </div>
-      <div class="ctl">
-        <input id="coords" inputmode="text" placeholder="Or paste coordinates, e.g. 40.27, -76.89" aria-label="Paste coordinates">
-        <button class="alt" id="useCoords">Use</button>
-      </div>
-      <p class="msg" id="coordMsg"></p>
+  <div class="panel">
+    <h2>Where are you?</h2>
+    <p class="where" id="whereTxt">No location yet.</p>
+    <div class="btns">
+      <button id="gps">Use my phone's location</button>
+      <button class="ghost" id="units">Show km</button>
+      <button class="ghost" id="copyLoc" hidden>Copy for Claude</button>
     </div>
-    <p class="note">Straight-line miles are exact "as the crow flies." Road miles are an estimate: the route through your remaining stops with a typical 15% interstate allowance, not turn-by-turn routing.</p>
-  </section>
+    <div class="msg" id="gpsMsg"></div>
+    <label for="near">Or pick the town you're near</label>
+    <select id="near"></select>
+    <label for="coords">Or paste coordinates or a Google Maps link</label>
+    <div class="inl"><input id="coords" placeholder="39.96, -82.99" inputmode="text" autocomplete="off"><button id="setCoords">Set</button></div>
+    <div class="msg" id="coordMsg"></div>
+  </div>
 
-  <section class="view" id="v-events"><h2>Enter Events</h2><div class="ph">Coming next. This is where you will log stops, fuel, meals and notes.</div></section>
-  <section class="view" id="v-reports"><h2>Reports</h2><div class="ph">Coming later. Trip summaries will appear here.</div></section>
-</main>
+  <details class="panel">
+    <summary>Edit stops</summary>
+    <ul class="stops" id="stopList"></ul>
+    <label for="addName">Add a stop</label>
+    <input id="addName" placeholder="Name, e.g. Arvada, CO">
+    <label for="addFrom">Location</label>
+    <select id="addFrom"></select>
+    <input id="addCoords" placeholder="…or paste coordinates" style="margin-top:8px" autocomplete="off">
+    <div class="btns"><button id="addBtn">Add stop</button><button class="ghost" id="resetBtn">Reset to original 5</button></div>
+    <div class="msg" id="stopMsg"></div>
+  </details>
+  <p class="muted">Miles are straight-line. "Road" is an estimate (about 15% longer, summed leg by leg along your stop order). Tap Directions for exact driving miles in Google Maps.</p>
+  <p class="muted" id="syncTxt"></p>
+</section>
+
+<section class="view" id="v-events"><div class="panel ph"><h2>Enter Events</h2><p class="muted">Coming next: log fuel, meals, sights and notes with time and place, so Claude can read them back.</p></div></section>
+<section class="view" id="v-reports"><div class="panel ph"><h2>Reports</h2><p class="muted">Coming next: miles per day, time on the road and a recap built from your events.</p></div></section>
+</div>
 
 <script>
 {
-// ---- Edit the trip here: destinations in driving order ----
-const START = {name:"Newburyport, MA", lat:42.8126, lon:-70.8773};
-const DESTINATIONS = [
-  {name:"Grantville, PA",  lat:40.3712, lon:-76.6744},
-  {name:"Columbus, OH",    lat:39.9612, lon:-82.9988},
-  {name:"St. Charles, MO", lat:38.7881, lon:-90.4974},
-  {name:"Salina, KS",      lat:38.8403, lon:-97.6114},
-  {name:"Denver, CO",      lat:39.7392, lon:-104.9903}
-];
-const ROAD_FACTOR = 1.15;
-// Towns along the likely route, for when GPS is unavailable
-const TOWNS = [
-  ["Newburyport, MA",42.8126,-70.8773],["Sturbridge, MA",42.1084,-72.0787],["Hartford, CT",41.7658,-72.6734],
-  ["Danbury, CT",41.3948,-73.4540],["Newburgh, NY",41.5034,-74.0104],["Scranton, PA",41.4090,-75.6624],
-  ["Hazleton, PA",40.9584,-75.9746],["Grantville, PA",40.3712,-76.6744],["Harrisburg, PA",40.2732,-76.8867],
-  ["Breezewood, PA",39.9990,-78.2420],["Washington, PA",40.1740,-80.2462],["Wheeling, WV",40.0640,-80.7209],
-  ["Zanesville, OH",39.9403,-82.0132],["Columbus, OH",39.9612,-82.9988],["Dayton, OH",39.7589,-84.1916],
-  ["Richmond, IN",39.8289,-84.8902],["Indianapolis, IN",39.7684,-86.1581],["Terre Haute, IN",39.4667,-87.4139],
-  ["Effingham, IL",39.1200,-88.5434],["St. Louis, MO",38.6270,-90.1994],["St. Charles, MO",38.7881,-90.4974],
-  ["Columbia, MO",38.9517,-92.3341],["Kansas City, MO",39.0997,-94.5786],["Topeka, KS",39.0473,-95.6752],
-  ["Salina, KS",38.8403,-97.6114],["Hays, KS",38.8792,-99.3268],["Colby, KS",39.3958,-101.0524],
-  ["Limon, CO",39.2639,-103.6922],["Denver, CO",39.7392,-104.9903]
-];
+const DEFAULT_STOPS=[
+ {name:"Grantville, PA",lat:40.3801,lon:-76.6719},
+ {name:"Columbus, OH",lat:39.9612,lon:-82.9988},
+ {name:"St. Charles, MO",lat:38.7881,lon:-90.4974},
+ {name:"Salina, KS",lat:38.8403,lon:-97.6114},
+ {name:"Denver, CO",lat:39.7392,lon:-104.9903}];
+// Towns along the likely route (I-90, I-84, I-81, I-76, I-70), west-bound order.
+const TOWNS=[["Newburyport, MA",42.8126,-70.8773],["Worcester, MA",42.2626,-71.8023],["Sturbridge, MA",42.1084,-72.0787],["Hartford, CT",41.7658,-72.6734],["Waterbury, CT",41.5582,-73.0515],["Danbury, CT",41.3948,-73.454],["Newburgh, NY",41.5034,-74.0104],["Port Jervis, NY",41.3751,-74.6927],["Scranton, PA",41.409,-75.6624],["Wilkes-Barre, PA",41.2459,-75.8813],["Hazleton, PA",40.9584,-75.9746],["Grantville, PA",40.3801,-76.6719],["Harrisburg, PA",40.2732,-76.8867],["Carlisle, PA",40.201,-77.1889],["Breezewood, PA",39.9998,-78.2444],["Somerset, PA",40.0084,-79.0781],["Washington, PA",40.174,-80.2462],["Wheeling, WV",40.064,-80.7209],["Cambridge, OH",40.0312,-81.5885],["Zanesville, OH",39.9403,-82.0132],["Columbus, OH",39.9612,-82.9988],["Springfield, OH",39.9242,-83.8088],["Dayton, OH",39.7589,-84.1916],["Richmond, IN",39.8289,-84.8902],["Indianapolis, IN",39.7684,-86.1581],["Terre Haute, IN",39.4667,-87.4139],["Effingham, IL",39.12,-88.5434],["Vandalia, IL",38.9606,-89.0937],["St. Louis, MO",38.627,-90.1994],["St. Charles, MO",38.7881,-90.4974],["Columbia, MO",38.9517,-92.3341],["Kansas City, MO",39.0997,-94.5786],["Lawrence, KS",38.9717,-95.2353],["Topeka, KS",39.0473,-95.6752],["Junction City, KS",39.0286,-96.8314],["Salina, KS",38.8403,-97.6114],["Russell, KS",38.8953,-98.8598],["Hays, KS",38.8792,-99.3268],["WaKeeney, KS",39.025,-99.8793],["Colby, KS",39.3958,-101.0524],["Goodland, KS",39.3508,-101.7102],["Burlington, CO",39.3061,-102.2694],["Limon, CO",39.2639,-103.6922],["Aurora, CO",39.7294,-104.8319],["Denver, CO",39.7392,-104.9903],["Arvada, CO",39.8028,-105.0875]];
+const ROAD=1.15,$=id=>document.getElementById(id);
+let stops=DEFAULT_STOPS.map(s=>({...s})),here=null,km=false,db=null,stopsReady=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const hav=(a,b)=>{const R=3958.8,r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lon-a.lon)*r,x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const fmt=mi=>{const v=km?mi*1.609344:mi;return v<10?v.toFixed(1):Math.round(v).toLocaleString()};
+const when=t=>new Date(t).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"});
+const ok=p=>p&&isFinite(p.lat)&&isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
 
-const $ = id => document.getElementById(id);
-const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt = n => Math.round(n).toLocaleString();
+function parseCoords(t){const m=String(t).match(/(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)/);if(!m)return null;const p={lat:+m[1],lon:+m[2]};return ok(p)?p:null}
 
-function haversine(a,b){
-  const R=3958.8, r=Math.PI/180;
-  const dLat=(b.lat-a.lat)*r, dLon=(b.lon-a.lon)*r;
-  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
-  return 2*R*Math.asin(Math.sqrt(h));
-}
-
-// Which stop is next: the first destination whose remaining-route distance is shorter than going past it
-function nextIndex(p){
-  const all=[START,...DESTINATIONS];
-  let best=0,bestD=Infinity;
-  for(let i=0;i<all.length-1;i++){
-    const a=all[i],b=all[i+1],ab=haversine(a,b);
-    const detour=haversine(a,p)+haversine(p,b)-ab;
-    if(detour<bestD){bestD=detour;best=i}
+function render(){
+  $("unitLbl").textContent=km?"km":"miles";$("units").textContent=km?"Show miles":"Show km";
+  const rows=$("rows");
+  if(!stops.length){rows.innerHTML='<div class="empty">No stops. Add one under Edit stops.</div>';}
+  else if(!here){rows.innerHTML=stops.map(s=>`<div class="row"><div class="nm">${esc(s.name)}</div><div class="mi">–</div></div>`).join("");}
+  else{
+    const last=stops[stops.length-1],myToEnd=hav(here,last);
+    let nextI=stops.findIndex(s=>hav(s,last)<myToEnd-1);
+    if(nextI<0)nextI=stops.length-1;
+    let road=0,prev=here;
+    rows.innerHTML=stops.map((s,i)=>{
+      const d=hav(here,s),past=i<nextI;
+      if(!past){road+=hav(prev,s)*ROAD;prev=s}
+      const dir=`https://www.google.com/maps/dir/?api=1&origin=${here.lat},${here.lon}&destination=${s.lat},${s.lon}&travelmode=driving`;
+      return `<div class="row${i===nextI?" next":""}${past?" past":""}"><div class="nm">${esc(s.name)}</div><div class="mi">${fmt(d)}</div>
+      <div class="sub"><span>${past?"Behind you":"≈ "+fmt(road)+" "+(km?"km":"mi")+" by road"}</span><a href="${dir}" target="_blank" rel="noopener">Directions</a></div></div>`}).join("");
   }
-  return best; // index into DESTINATIONS of the next stop
+  $("fromLbl").textContent=here?"From "+(here.label||"your location"):"Set your location below";
+  $("whereTxt").textContent=here?`${here.label||"Your location"} (${here.lat.toFixed(4)}, ${here.lon.toFixed(4)}), set ${when(here.at)}`:"No location yet.";
+  $("homeWhere").textContent=here?`Last location: ${here.label||"GPS"}, ${when(here.at)}`:"";
+  $("stopList").innerHTML=stops.map((s,i)=>`<li><span>${i+1}. ${esc(s.name)}</span><button class="ghost sm" data-a="up" data-i="${i}" aria-label="Move ${esc(s.name)} up" ${i?"":"disabled"}>↑</button><button class="ghost sm" data-a="dn" data-i="${i}" aria-label="Move ${esc(s.name)} down" ${i<stops.length-1?"":"disabled"}>↓</button><button class="ghost sm" data-a="rm" data-i="${i}" aria-label="Remove ${esc(s.name)}">Remove</button></li>`).join("");
 }
 
-function render(p){
-  if(!p){return}
-  $("where").textContent=`You are at ${p.label||(p.lat.toFixed(4)+", "+p.lon.toFixed(4))}${p.time?" · "+new Date(p.time).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):""}`;
-  const nx=nextIndex(p);
-  let roadAcc=0, prev=p;
-  const rows=DESTINATIONS.map((d,i)=>{
-    const line=haversine(p,d);
-    let cls="row",road="";
-    if(i<nx){cls+=" done";road="Behind you"}
-    else{roadAcc+=haversine(prev,d)*ROAD_FACTOR;prev=d;road=`About ${fmt(roadAcc)} road miles`; if(i===nx)cls+=" next"}
-    return `<div class="${cls}"><div class="city">${esc(d.name)}</div><div class="mi">${fmt(line)}<small>mi</small></div><div class="est">${road} · straight line ${fmt(line)} mi</div></div>`;
-  }).join("");
-  $("sign").innerHTML=rows;
-  drawStrip(p);
+function nearestTown(p){let b=null,bd=1e9;for(const t of TOWNS){const d=hav(p,{lat:t[1],lon:t[2]});if(d<bd){bd=d;b=t}}return bd<40?(bd<3?b[0]:"near "+b[0]):null}
+
+function setHere(p,label,source){
+  here={lat:+p.lat,lon:+p.lon,label:label||nearestTown(p)||"Your location",source,at:Date.now()};
+  ls.set("trip.here",here);render();saveCheckin();
+}
+async function saveCheckin(){
+  if(!db)return;
+  try{await db.doc("checkins/c"+here.at).set({...here});$("syncTxt").textContent="Location saved for Claude at "+when(here.at)+".";}
+  catch(e){$("syncTxt").textContent="Couldn't save location for Claude this time.";}
+}
+async function saveStops(){
+  ls.set("trip.stops",stops);
+  if(!db||!stopsReady)return;
+  try{await db.doc("trip/stops").set({list:stops,at:Date.now()})}catch(e){$("stopMsg").textContent="Saved on this device only.";}
 }
 
-function drawStrip(p){
-  const all=[START,...DESTINATIONS], lo=all[0].lon, hi=all[all.length-1].lon;
-  const pct=lon=>Math.max(0,Math.min(100,(lon-lo)/(hi-lo)*100));
-  const short=n=>n.split(",")[0];
-  $("strip").innerHTML='<div class="ln"></div>'+all.map((s,i)=>`<div class="dot" style="left:calc(6px + (100% - 12px) * ${pct(s.lon)/100})"></div><div class="lab${i%2?" up":""}" style="left:calc(6px + (100% - 12px) * ${pct(s.lon)/100})">${esc(short(s.name))}</div>`).join("")+
-    (p?`<div class="me" title="You" style="left:calc(6px + (100% - 12px) * ${pct(p.lon)/100})"></div>`:"");
-}
-
-$("copyLoc").addEventListener("click",async()=>{
-  const p=store.get("rt.pos"),m=$("gpsMsg");m.className="msg";
-  if(!p){m.textContent="Set your location first.";return}
-  const txt=`My current location: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.label?" ("+p.label+")":""}, as of ${new Date(p.time).toLocaleString()}. https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
-  try{await navigator.clipboard.writeText(txt);m.textContent="Copied. Paste it into your chat with Claude."}
-  catch(e){$("coords").value=txt;m.textContent="Couldn't copy automatically. The text is in the box below for you to copy."}
-});
-
-function setPos(p){p.time=p.time||Date.now();store.set("rt.pos",p);render(p)}
-
-$("gps").addEventListener("click",()=>{
+// GPS
+$("gps").onclick=()=>{
   const m=$("gpsMsg");m.className="msg";
-  if(!navigator.geolocation){m.textContent="This browser has no location support.";m.className="msg err";return}
-  m.textContent="Asking for your location…";
-  navigator.geolocation.getCurrentPosition(
-    pos=>{m.textContent=`GPS fix, accurate to about ${fmt(pos.coords.accuracy/1609)} mi.`;setPos({lat:pos.coords.latitude,lon:pos.coords.longitude})},
-    err=>{m.className="msg err";m.textContent="Location was blocked here. Pick a town or paste coordinates below (in Google or Apple Maps, drop a pin on your blue dot to copy them)."},
-    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
-});
+  if(!navigator.geolocation){m.className="msg err";m.textContent="This browser has no location access. Pick a town or paste coordinates.";return}
+  m.textContent="Finding you…";$("sign").classList.add("loading");
+  navigator.geolocation.getCurrentPosition(pos=>{$("sign").classList.remove("loading");m.textContent="Got it, accurate to about "+Math.round(pos.coords.accuracy)+" m.";setHere({lat:pos.coords.latitude,lon:pos.coords.longitude},null,"gps")},
+  err=>{$("sign").classList.remove("loading");m.className="msg err";m.textContent=err.code===1?"Location is blocked in this viewer. Pick the town you're near, or paste coordinates from your Maps app.":"Couldn't get a fix ("+err.message+"). Try again or pick a town.";},
+  {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+};
+const townOpts='<option value="">Choose a town…</option>'+TOWNS.map((t,i)=>`<option value="${i}">${esc(t[0])}</option>`).join("");
+$("near").innerHTML=townOpts;
+$("addFrom").innerHTML=townOpts;
+$("near").onchange=e=>{const t=TOWNS[e.target.value];if(t){setHere({lat:t[1],lon:t[2]},t[0],"town");$("gpsMsg").textContent=""}};
+$("setCoords").onclick=()=>{const p=parseCoords($("coords").value),m=$("coordMsg");if(!p){m.className="msg err";m.textContent="I couldn't read two numbers like 39.96, -82.99.";return}m.className="msg";m.textContent="";setHere(p,null,"coords");$("coords").value=""};
+$("copyLoc").onclick=async()=>{if(!here)return;const t=`My location: ${here.label} (${here.lat.toFixed(4)}, ${here.lon.toFixed(4)}) at ${new Date(here.at).toLocaleString()}.`;try{await navigator.clipboard.writeText(t);$("gpsMsg").className="msg";$("gpsMsg").textContent="Copied. Paste it into your chat with Claude."}catch(e){$("gpsMsg").textContent=t}};
+$("units").onclick=()=>{km=!km;ls.set("trip.km",km);render()};
 
-$("town").innerHTML+=TOWNS.map((t,i)=>`<option value="${i}">${esc(t[0])}</option>`).join("");
-$("town").addEventListener("change",e=>{const t=TOWNS[e.target.value];if(t)setPos({lat:t[1],lon:t[2],label:"near "+t[0]})});
+// Stop editing
+$("stopList").onclick=e=>{const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
+  if(a==="rm")stops.splice(i,1);else{const j=a==="up"?i-1:i+1;[stops[i],stops[j]]=[stops[j],stops[i]]}
+  render();saveStops()};
+$("addBtn").onclick=()=>{const m=$("stopMsg");let p=parseCoords($("addCoords").value),t=TOWNS[$("addFrom").value];
+  if(!p&&t)p={lat:t[1],lon:t[2]};
+  const name=$("addName").value.trim()||(t&&t[0]);
+  if(!p||!name){m.className="msg err";m.textContent="Give a name and pick a town or paste coordinates.";return}
+  stops.push({name:name.slice(0,60),lat:p.lat,lon:p.lon});m.className="msg";m.textContent="Added "+name+".";
+  $("addName").value="";$("addCoords").value="";$("addFrom").value="";render();saveStops()};
+$("resetBtn").onclick=()=>{stops=DEFAULT_STOPS.map(s=>({...s}));render();saveStops();$("stopMsg").textContent="Back to the original five stops."};
 
-function parseCoords(s){
-  const m=s.match(/(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/);
-  if(!m)return null;
-  const lat=+m[1],lon=+m[2];
-  if(Math.abs(lat)>90||Math.abs(lon)>180)return null;
-  return {lat,lon};
-}
-$("useCoords").addEventListener("click",()=>{
-  const p=parseCoords($("coords").value),m=$("coordMsg");
-  if(!p){m.className="msg err";m.textContent="Couldn't read that. Use a form like 40.27, -76.89 or paste a Maps link.";return}
-  m.className="msg";m.textContent="";setPos(p);
-});
-$("coords").addEventListener("keydown",e=>{if(e.key==="Enter")$("useCoords").click()});
-
-function route(){
-  const v=(location.hash||"#menu").slice(1);
-  const id=["menu","distance","events","reports"].includes(v)?v:"menu";
-  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+id));
-  $("backBtn").hidden=id==="menu";
-}
+// Views
+const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports"};
+function route(){const h=location.hash.slice(1),v=views[h]?h:"home";
+  for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate()}
+async function autoLocate(){
+  if(!navigator.geolocation||(here&&here.source==="gps"&&Date.now()-here.at<5*60000))return;
+  try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
+  $("gps").click()}
+$("back").onclick=()=>{location.hash="";route()};
 addEventListener("hashchange",route);
-route();
-drawStrip(null);
-const saved=store.get("rt.pos");
-if(saved&&typeof saved.lat==="number")render(saved);
+
+// Restore this device's last state, then connect the shared store Claude can read.
+const sv=ls.get("trip.stops");if(Array.isArray(sv)&&sv.every(ok))stops=sv;
+const sh=ls.get("trip.here");if(ok(sh))here=sh;
+km=!!ls.get("trip.km");
+render();route();
+
+async function connect(){
+  if(!window.claude||!claude.use)return false;
+  try{db=await claude.use("db")}catch(e){db=null}
+  if(!db){$("syncTxt").textContent="";return true}
+  const timer=setTimeout(()=>{stopsReady=false},10000);
+  try{
+    const s=await db.doc("trip/stops").get();clearTimeout(timer);
+    if(s.exists){const l=s.data().list;if(Array.isArray(l)&&l.every(ok)){stops=l.map(x=>({name:String(x.name),lat:+x.lat,lon:+x.lon}));ls.set("trip.stops",stops)}}
+    if(!(s.metadata&&s.metadata.fromCache))stopsReady=true;
+    const q=await db.collection("checkins").orderBy("at","desc").limit(1).get();
+    if(q.docs.length){const c=q.docs[0].data();if(ok(c)&&(!here||c.at>here.at)){here={lat:+c.lat,lon:+c.lon,label:String(c.label||""),source:String(c.source||""),at:+c.at}}}
+    $("syncTxt").textContent="Your location and stops are saved where Claude can read them.";
+    render();
+  }catch(e){clearTimeout(timer);$("syncTxt").textContent="Working on this device only right now."}
+  return true;
+}
+let tries=0;(function wait(){connect().then(done=>{if(done)return;if(++tries<20)setTimeout(wait,500);else $("copyLoc").hidden=false})})();
 }
 </script>
 </body>
