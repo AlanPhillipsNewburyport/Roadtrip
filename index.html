@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road trip companion</title>
+<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and shows miles to each stop on the route, styled like a green highway mileage sign. Similar to a trip planner or mileage tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, glanceable at a rest stop, calm.
+   IDEA: an interstate mileage sign — destinations stacked with miles to each.
+   PICTURE: the big green sign itself, plus a route strip with a "you are here" marker.
+   COLOUR and TYPE: highway green field, white sign lettering, amber accent; Overpass (Highway Gothic heir).
+   LAYOUT: one column, menu tiles, then the sign; controls below on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#0f1512);--ink:light-dark(#14201a,#e9efe9);--muted:light-dark(#53615a,#9fb0a6);--card:light-dark(#fff,#18211c);--line:light-dark(#d9ded9,#2a3630);--sign:#006b45;--signd:#00553a;--amber:#ffb000}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:900px;margin:0 auto}
+header{background:var(--sign);color:#fff}
+header .band{padding-block:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;flex:1}
+header a{color:#fff}
+.back{font-weight:600;text-decoration:none;border:2px solid #fff;border-radius:8px;padding:6px 12px;min-height:44px;display:inline-flex;align-items:center}
+h2{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 20px}
+.menu{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.tile{display:block;text-decoration:none;color:#fff;background:var(--sign);border:3px solid #fff;outline:2px solid var(--sign);border-radius:14px;padding:22px 20px;min-height:120px}
+.tile b{display:block;font-size:24px;line-height:1.1;font-weight:800}
+.tile span{opacity:.85;font-size:15px}
+.tile:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.view{display:none}.view.on{display:block}
+.signwrap{background:var(--sign);border-radius:16px;padding:6px;box-shadow:0 10px 24px rgba(0,40,20,.25)}
+.sign{border:3px solid #fff;border-radius:11px;padding:14px 18px;color:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.22)}
+.row:last-child{border:0}
+.city{font-size:clamp(20px,5.5vw,28px);font-weight:800;line-height:1.1}
+.mi{font-size:clamp(26px,7vw,38px);font-weight:800;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.mi small{font-size:15px;font-weight:600;margin-left:4px}
+.est{grid-column:1/-1;font-size:14px;opacity:.85;white-space:normal}
+.row.next .city::after{content:"Next stop";font-size:13px;font-weight:600;background:var(--amber);color:#1b1b1b;border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:middle}
+.row.done{opacity:.5}
+.empty{padding:18px 0;font-size:18px}
+.where{margin:18px 0 6px;font-weight:600}
+.strip{position:relative;height:56px;margin:8px 0 22px}
+.strip .ln{position:absolute;left:6px;right:6px;top:22px;height:6px;background:var(--line);border-radius:3px}
+.strip .dot{position:absolute;top:17px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--sign);border:3px solid var(--bg)}
+.strip .lab{position:absolute;top:38px;font-size:13px;transform:translateX(-50%);white-space:nowrap;color:var(--muted)}
+.strip .me{position:absolute;top:6px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--amber);border:3px solid var(--ink)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:18px}
+.panel h3{margin:0 0 8px;font-size:20px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px}
+button{background:var(--sign);color:#fff;border:0;padding:0 18px;font-weight:700;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+select,input{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;flex:1 1 220px}
+.msg{font-size:15px;color:var(--muted);margin:6px 0 0}
+.msg.err{color:light-dark(#a33,#f88)}
+.note{font-size:14px;color:var(--muted);margin-top:14px}
+.ph{border:2px dashed var(--line);border-radius:14px;padding:28px 20px;text-align:center;color:var(--muted)}
+.strip{margin-top:26px}.strip .lab.up{top:-14px}
+@media(prefers-reduced-motion:no-preference){.me{transition:left .6s ease}}
+</style>
+</head>
+<body>
+<header><div class="band"><h1>Road trip companion</h1><a class="back" id="backBtn" href="#menu" hidden>Main menu</a></div></header>
+
+<main class="band">
+  <section class="view" id="v-menu">
+    <h2>Newburyport to Denver</h2>
+    <p class="sub">Pick a tool.</p>
+    <nav class="menu">
+      <a class="tile" href="#events"><b>Enter Events</b><span>Log stops, meals, fuel and notes</span></a>
+      <a class="tile" href="#distance"><b>Distance Calculator</b><span>Miles from here to each stop</span></a>
+      <a class="tile" href="#reports"><b>Reports</b><span>Trip summaries</span></a>
+    </nav>
+  </section>
+
+  <section class="view" id="v-distance">
+    <h2>Distance Calculator</h2>
+    <p class="where" id="where">No location yet.</p>
+    <div class="strip" id="strip"></div>
+    <div class="signwrap"><div class="sign" id="sign"><div class="empty">Set your location below to see miles to each stop.</div></div></div>
+
+    <div class="panel">
+      <h3>Your location</h3>
+      <div class="ctl"><button id="gps">Use my GPS</button><button class="alt" id="copyLoc">Copy my location for Claude</button></div>
+      <p class="msg" id="gpsMsg"></p>
+      <div class="ctl">
+        <select id="town" aria-label="Pick a town along the route"><option value="">Or pick a town along the route…</option></select>
+      </div>
+      <div class="ctl">
+        <input id="coords" inputmode="text" placeholder="Or paste coordinates, e.g. 40.27, -76.89" aria-label="Paste coordinates">
+        <button class="alt" id="useCoords">Use</button>
+      </div>
+      <p class="msg" id="coordMsg"></p>
+    </div>
+    <p class="note">Straight-line miles are exact "as the crow flies." Road miles are an estimate: the route through your remaining stops with a typical 15% interstate allowance, not turn-by-turn routing.</p>
+  </section>
+
+  <section class="view" id="v-events"><h2>Enter Events</h2><div class="ph">Coming next. This is where you will log stops, fuel, meals and notes.</div></section>
+  <section class="view" id="v-reports"><h2>Reports</h2><div class="ph">Coming later. Trip summaries will appear here.</div></section>
+</main>
+
+<script>
+{
+// ---- Edit the trip here: destinations in driving order ----
+const START = {name:"Newburyport, MA", lat:42.8126, lon:-70.8773};
+const DESTINATIONS = [
+  {name:"Grantville, PA",  lat:40.3712, lon:-76.6744},
+  {name:"Columbus, OH",    lat:39.9612, lon:-82.9988},
+  {name:"St. Charles, MO", lat:38.7881, lon:-90.4974},
+  {name:"Salina, KS",      lat:38.8403, lon:-97.6114},
+  {name:"Denver, CO",      lat:39.7392, lon:-104.9903}
+];
+const ROAD_FACTOR = 1.15;
+// Towns along the likely route, for when GPS is unavailable
+const TOWNS = [
+  ["Newburyport, MA",42.8126,-70.8773],["Sturbridge, MA",42.1084,-72.0787],["Hartford, CT",41.7658,-72.6734],
+  ["Danbury, CT",41.3948,-73.4540],["Newburgh, NY",41.5034,-74.0104],["Scranton, PA",41.4090,-75.6624],
+  ["Hazleton, PA",40.9584,-75.9746],["Grantville, PA",40.3712,-76.6744],["Harrisburg, PA",40.2732,-76.8867],
+  ["Breezewood, PA",39.9990,-78.2420],["Washington, PA",40.1740,-80.2462],["Wheeling, WV",40.0640,-80.7209],
+  ["Zanesville, OH",39.9403,-82.0132],["Columbus, OH",39.9612,-82.9988],["Dayton, OH",39.7589,-84.1916],
+  ["Richmond, IN",39.8289,-84.8902],["Indianapolis, IN",39.7684,-86.1581],["Terre Haute, IN",39.4667,-87.4139],
+  ["Effingham, IL",39.1200,-88.5434],["St. Louis, MO",38.6270,-90.1994],["St. Charles, MO",38.7881,-90.4974],
+  ["Columbia, MO",38.9517,-92.3341],["Kansas City, MO",39.0997,-94.5786],["Topeka, KS",39.0473,-95.6752],
+  ["Salina, KS",38.8403,-97.6114],["Hays, KS",38.8792,-99.3268],["Colby, KS",39.3958,-101.0524],
+  ["Limon, CO",39.2639,-103.6922],["Denver, CO",39.7392,-104.9903]
+];
+
+const $ = id => document.getElementById(id);
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Math.round(n).toLocaleString();
+
+function haversine(a,b){
+  const R=3958.8, r=Math.PI/180;
+  const dLat=(b.lat-a.lat)*r, dLon=(b.lon-a.lon)*r;
+  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+
+// Which stop is next: the first destination whose remaining-route distance is shorter than going past it
+function nextIndex(p){
+  const all=[START,...DESTINATIONS];
+  let best=0,bestD=Infinity;
+  for(let i=0;i<all.length-1;i++){
+    const a=all[i],b=all[i+1],ab=haversine(a,b);
+    const detour=haversine(a,p)+haversine(p,b)-ab;
+    if(detour<bestD){bestD=detour;best=i}
+  }
+  return best; // index into DESTINATIONS of the next stop
+}
+
+function render(p){
+  if(!p){return}
+  $("where").textContent=`You are at ${p.label||(p.lat.toFixed(4)+", "+p.lon.toFixed(4))}${p.time?" · "+new Date(p.time).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):""}`;
+  const nx=nextIndex(p);
+  let roadAcc=0, prev=p;
+  const rows=DESTINATIONS.map((d,i)=>{
+    const line=haversine(p,d);
+    let cls="row",road="";
+    if(i<nx){cls+=" done";road="Behind you"}
+    else{roadAcc+=haversine(prev,d)*ROAD_FACTOR;prev=d;road=`About ${fmt(roadAcc)} road miles`; if(i===nx)cls+=" next"}
+    return `<div class="${cls}"><div class="city">${esc(d.name)}</div><div class="mi">${fmt(line)}<small>mi</small></div><div class="est">${road} · straight line ${fmt(line)} mi</div></div>`;
+  }).join("");
+  $("sign").innerHTML=rows;
+  drawStrip(p);
+}
+
+function drawStrip(p){
+  const all=[START,...DESTINATIONS], lo=all[0].lon, hi=all[all.length-1].lon;
+  const pct=lon=>Math.max(0,Math.min(100,(lon-lo)/(hi-lo)*100));
+  const short=n=>n.split(",")[0];
+  $("strip").innerHTML='<div class="ln"></div>'+all.map((s,i)=>`<div class="dot" style="left:calc(6px + (100% - 12px) * ${pct(s.lon)/100})"></div><div class="lab${i%2?" up":""}" style="left:calc(6px + (100% - 12px) * ${pct(s.lon)/100})">${esc(short(s.name))}</div>`).join("")+
+    (p?`<div class="me" title="You" style="left:calc(6px + (100% - 12px) * ${pct(p.lon)/100})"></div>`:"");
+}
+
+$("copyLoc").addEventListener("click",async()=>{
+  const p=store.get("rt.pos"),m=$("gpsMsg");m.className="msg";
+  if(!p){m.textContent="Set your location first.";return}
+  const txt=`My current location: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.label?" ("+p.label+")":""}, as of ${new Date(p.time).toLocaleString()}. https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  try{await navigator.clipboard.writeText(txt);m.textContent="Copied. Paste it into your chat with Claude."}
+  catch(e){$("coords").value=txt;m.textContent="Couldn't copy automatically. The text is in the box below for you to copy."}
+});
+
+function setPos(p){p.time=p.time||Date.now();store.set("rt.pos",p);render(p)}
+
+$("gps").addEventListener("click",()=>{
+  const m=$("gpsMsg");m.className="msg";
+  if(!navigator.geolocation){m.textContent="This browser has no location support.";m.className="msg err";return}
+  m.textContent="Asking for your location…";
+  navigator.geolocation.getCurrentPosition(
+    pos=>{m.textContent=`GPS fix, accurate to about ${fmt(pos.coords.accuracy/1609)} mi.`;setPos({lat:pos.coords.latitude,lon:pos.coords.longitude})},
+    err=>{m.className="msg err";m.textContent="Location was blocked here. Pick a town or paste coordinates below (in Google or Apple Maps, drop a pin on your blue dot to copy them)."},
+    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+});
+
+$("town").innerHTML+=TOWNS.map((t,i)=>`<option value="${i}">${esc(t[0])}</option>`).join("");
+$("town").addEventListener("change",e=>{const t=TOWNS[e.target.value];if(t)setPos({lat:t[1],lon:t[2],label:"near "+t[0]})});
+
+function parseCoords(s){
+  const m=s.match(/(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/);
+  if(!m)return null;
+  const lat=+m[1],lon=+m[2];
+  if(Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  return {lat,lon};
+}
+$("useCoords").addEventListener("click",()=>{
+  const p=parseCoords($("coords").value),m=$("coordMsg");
+  if(!p){m.className="msg err";m.textContent="Couldn't read that. Use a form like 40.27, -76.89 or paste a Maps link.";return}
+  m.className="msg";m.textContent="";setPos(p);
+});
+$("coords").addEventListener("keydown",e=>{if(e.key==="Enter")$("useCoords").click()});
+
+function route(){
+  const v=(location.hash||"#menu").slice(1);
+  const id=["menu","distance","events","reports"].includes(v)?v:"menu";
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+id));
+  $("backBtn").hidden=id==="menu";
+}
+addEventListener("hashchange",route);
+route();
+drawStrip(null);
+const saved=store.get("rt.pos");
+if(saved&&typeof saved.lat==="number")render(saved);
+}
+</script>
+</body>
+</html>
