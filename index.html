@@ -261,9 +261,11 @@ async function placeFor(p){
 }
 async function factsFor(qid){
   if(!/^Q\d+$/.test(qid))return {pop:null,people:[]};
-  const [pb,ppl]=await Promise.all([
+  const [pb,top]=await Promise.all([
     sparql(`SELECT ?pop ?d ?r WHERE{wd:${qid} p:P1082 ?st.?st ps:P1082 ?pop;wikibase:rank ?r. FILTER(?r!=wikibase:DeprecatedRank) OPTIONAL{?st pq:P585 ?d}}`),
-    sparql(`SELECT ?p ?n ?l ?o ?ol WHERE{{SELECT ?p ?l WHERE{?p wdt:P19 wd:${qid};wdt:P31 wd:Q5;wikibase:sitelinks ?l} ORDER BY DESC(?l) LIMIT 2} ?p rdfs:label ?n FILTER(lang(?n)="en") OPTIONAL{?p wdt:P106 ?oc.?oc rdfs:label ?o FILTER(lang(?o)="en") ?oc wikibase:sitelinks ?ol}}`)]);
+    sparql(`SELECT ?p ?l WHERE{?p wdt:P19 wd:${qid}. ?p wikibase:sitelinks ?l} ORDER BY DESC(?l) LIMIT 5`)]);
+  const ids=top.map(b=>"wd:"+b.p.value.split("/").pop()).filter(x=>/^wd:Q\d+$/.test(x));
+  const ppl=ids.length?await sparql(`SELECT ?p ?n ?l ?o ?ol WHERE{VALUES ?p{${ids.join(" ")}} ?p wdt:P31 wd:Q5;wikibase:sitelinks ?l;rdfs:label ?n FILTER(lang(?n)="en") OPTIONAL{?p wdt:P106 ?oc.?oc rdfs:label ?o FILTER(lang(?o)="en") ?oc wikibase:sitelinks ?ol}}`):[];
   let pop=null;
   for(const b of pb){const c={n:+b.pop.value,d:b.d?b.d.value:"",pref:b.r.value.endsWith("PreferredRank")};
     if(!pop||(c.pref&&!pop.pref)||(c.pref===pop.pref&&c.d>pop.d))pop=c}
@@ -277,7 +279,7 @@ function showWai(d){
   $("waiPop").textContent=d.pop?d.pop.n.toLocaleString()+(d.pop.d?" ("+d.pop.d.slice(0,4)+")":""):"Not available";
   $("waiPeople").innerHTML=d.people.length?d.people.map(x=>`<li><b>${esc(x.name)}</b><span>${esc(x.job?x.job[0].toUpperCase()+x.job.slice(1):"Profession not listed")}</span></li>`).join(""):'<li><span>No well-known people listed for this town.</span></li>';
 }
-const gpsNow=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("none"));navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lon:x.coords.longitude}),rej,{enableHighAccuracy:false,timeout:15000,maximumAge:120000})});
+const gpsNow=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("none"));setTimeout(()=>rej(new Error("slow")),20000);navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lon:x.coords.longitude}),rej,{enableHighAccuracy:false,timeout:15000,maximumAge:120000})});
 let waiBusy=false;
 async function whereAmI(){
   if(waiBusy)return;waiBusy=true;
