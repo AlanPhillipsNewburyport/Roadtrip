@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road trip companion</title>
-<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and lists estimated road miles to each stop on the route, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
+<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator, Reports and Where Am I?, which names the current town with its population and two famous people from there. The distance calculator takes your current position and lists estimated road miles to each stop on the route, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -61,6 +61,15 @@ select,input{font:16px Overpass,sans-serif;width:100%;min-height:44px;padding:8p
 .ph h2{font-size:26px;margin:8px 0}
 details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 @media(prefers-reduced-motion:no-preference){.sign .mi{transition:opacity .3s}.sign.loading .mi{opacity:.35}}
+.wai{background:var(--sign);color:#fff;border-radius:14px;border:4px solid #fff;outline:3px solid var(--sign);padding:20px 20px 16px;box-shadow:0 10px 24px -14px #0008}
+.wai .town{font-weight:800;font-size:clamp(32px,9vw,48px);line-height:1.05;margin:0;text-wrap:balance}
+.wai .state{font-size:20px;font-weight:600;opacity:.9;margin:2px 0 14px}
+.wai .lbl{font-size:13px;opacity:.85;margin:0}
+.wai .pop{font-weight:800;font-size:clamp(26px,7vw,34px);font-variant-numeric:tabular-nums;margin:0 0 14px}
+.wai ul{list-style:none;margin:0;padding:0;border-top:2px solid #ffffff55}
+.wai li{padding:10px 0;border-bottom:1px solid #ffffff2a}.wai li:last-child{border-bottom:0}
+.wai li b{display:block;font-size:21px;line-height:1.2}.wai li span{font-size:15px;opacity:.9}
+.wai.loading{opacity:.55}
 </style>
 </head>
 <body class="home">
@@ -76,6 +85,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
     <a class="tile soon" href="#events"><span>Enter Events<small>Log stops, meals, fuel and sights</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile soon" href="#reports"><span>Reports<small>Trip summary and daily recap</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
   </nav>
   <p class="muted" id="homeWhere" style="margin-top:16px"></p>
 </section>
@@ -115,6 +125,19 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   </details>
   <p class="muted">All distances are road miles, estimated leg by leg along your stops in order, so expect them within about 5 to 10% of your odometer. Tap Directions for exact turn-by-turn miles in Google Maps.</p>
   <p class="muted" id="syncTxt"></p>
+</section>
+
+<section class="view" id="v-whereami">
+  <div class="wai" id="wai" aria-live="polite">
+    <p class="town" id="waiTown">Finding you…</p>
+    <p class="state" id="waiState"></p>
+    <p class="lbl">Population</p>
+    <p class="pop" id="waiPop">–</p>
+    <p class="lbl">Most famous people from here</p>
+    <ul id="waiPeople"></ul>
+  </div>
+  <div class="msg" id="waiMsg"></div>
+  <div class="btns"><button id="waiHome">Home</button></div>
 </section>
 
 <section class="view" id="v-events"><div class="panel ph"><h2>Enter Events</h2><p class="muted">Coming next: log fuel, meals, sights and notes with time and place, so Claude can read them back.</p></div></section>
@@ -212,11 +235,77 @@ $("addBtn").onclick=()=>{const m=$("stopMsg");let p=parseCoords($("addCoords").v
   $("addName").value="";$("addCoords").value="";$("addFrom").value="";render();saveStops()};
 $("resetBtn").onclick=()=>{stops=DEFAULT_STOPS.map(s=>({...s}));render();saveStops();$("stopMsg").textContent="Back to the original five stops."};
 
+// Where Am I?: town and state from OpenStreetMap, population and famous people (ranked by number of Wikipedia editions) from Wikidata.
+const WD="https://query.wikidata.org/sparql?format=json&query=";
+const sparql=async q=>{const r=await fetch(WD+encodeURIComponent(q),{headers:{Accept:"application/sparql-results+json"}});if(!r.ok)throw new Error("wikidata "+r.status);return (await r.json()).results.bindings};
+const qs=s=>JSON.stringify(String(s));
+const rnd=p=>p.lat.toFixed(3)+","+p.lon.toFixed(3);
+async function placeFor(p){
+  let best=null;
+  for(const z of [12,10]){
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${z}&extratags=1&accept-language=en&lat=${p.lat}&lon=${p.lon}`);
+    if(!r.ok)throw new Error("osm "+r.status);
+    const j=await r.json(),a=j.address||{};
+    const name=a.city||a.town||a.village||a.hamlet||a.municipality;
+    if(!name)continue;
+    const qid=(j.extratags&&j.extratags.wikidata&&j.name===name)?j.extratags.wikidata:null;
+    best={name,state:a.state||"",qid};
+    if(qid)break;
+  }
+  if(!best)return null;
+  if(!best.qid&&best.state){
+    const b=await sparql(`SELECT ?i ?pop WHERE{?i rdfs:label ${qs(best.name)}@en;wdt:P131* ?s.?s rdfs:label ${qs(best.state)}@en;wdt:P31 wd:Q35657. OPTIONAL{?i wdt:P1082 ?pop}} ORDER BY DESC(?pop) LIMIT 1`);
+    if(b.length)best.qid=b[0].i.value.split("/").pop();
+  }
+  return best;
+}
+async function factsFor(qid){
+  if(!/^Q\d+$/.test(qid))return {pop:null,people:[]};
+  const [pb,ppl]=await Promise.all([
+    sparql(`SELECT ?pop ?d ?r WHERE{wd:${qid} p:P1082 ?st.?st ps:P1082 ?pop;wikibase:rank ?r. FILTER(?r!=wikibase:DeprecatedRank) OPTIONAL{?st pq:P585 ?d}}`),
+    sparql(`SELECT ?p ?n ?l ?o ?ol WHERE{{SELECT ?p ?l WHERE{?p wdt:P19 wd:${qid};wdt:P31 wd:Q5;wikibase:sitelinks ?l} ORDER BY DESC(?l) LIMIT 2} ?p rdfs:label ?n FILTER(lang(?n)="en") OPTIONAL{?p wdt:P106 ?oc.?oc rdfs:label ?o FILTER(lang(?o)="en") ?oc wikibase:sitelinks ?ol}}`)]);
+  let pop=null;
+  for(const b of pb){const c={n:+b.pop.value,d:b.d?b.d.value:"",pref:b.r.value.endsWith("PreferredRank")};
+    if(!pop||(c.pref&&!pop.pref)||(c.pref===pop.pref&&c.d>pop.d))pop=c}
+  const m=new Map();
+  for(const b of ppl){const id=b.p.value;let e=m.get(id);if(!e){e={name:b.n.value,links:+b.l.value,job:"",jl:-1};m.set(id,e)}
+    if(b.o&&+b.ol.value>e.jl){e.job=b.o.value;e.jl=+b.ol.value}}
+  return {pop,people:[...m.values()].sort((a,b)=>b.links-a.links).slice(0,2)};
+}
+function showWai(d){
+  $("waiTown").textContent=d.name;$("waiState").textContent=d.state;
+  $("waiPop").textContent=d.pop?d.pop.n.toLocaleString()+(d.pop.d?" ("+d.pop.d.slice(0,4)+")":""):"Not available";
+  $("waiPeople").innerHTML=d.people.length?d.people.map(x=>`<li><b>${esc(x.name)}</b><span>${esc(x.job?x.job[0].toUpperCase()+x.job.slice(1):"Profession not listed")}</span></li>`).join(""):'<li><span>No well-known people listed for this town.</span></li>';
+}
+const gpsNow=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("none"));navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lon:x.coords.longitude}),rej,{enableHighAccuracy:false,timeout:15000,maximumAge:120000})});
+let waiBusy=false;
+async function whereAmI(){
+  if(waiBusy)return;waiBusy=true;
+  const m=$("waiMsg"),card=$("wai");m.className="msg";m.textContent="";card.classList.add("loading");
+  let p=null;
+  try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here)p=here}
+  if(!p){card.classList.remove("loading");$("waiTown").textContent="Location needed";m.className="msg err";m.textContent="Allow location for this site, or set your location in Distance Calculator.";waiBusy=false;return}
+  const cache=ls.get("trip.wai");
+  if(cache&&cache.key===rnd(p))showWai(cache.d);
+  try{
+    const pl=await placeFor(p);
+    if(!pl)throw new Error("noplace");
+    const f=pl.qid?await factsFor(pl.qid):{pop:null,people:[]};
+    const d={name:pl.name,state:pl.state,pop:f.pop,people:f.people};
+    showWai(d);ls.set("trip.wai",{key:rnd(p),d});
+  }catch(e){
+    if(!(cache&&cache.key===rnd(p))){$("waiTown").textContent=here&&here.label?here.label.replace(/^near /,""):"Unknown place";$("waiState").textContent="";}
+    m.className="msg err";m.textContent=e.message==="noplace"?"Couldn't find a town at this spot.":"Couldn't look up this town right now. Check your signal and try again.";
+  }
+  card.classList.remove("loading");waiBusy=false;
+}
+$("waiHome").onclick=()=>{location.hash="";route()};
+
 // Views
-const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports"};
+const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
 function route(){const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
-  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate()}
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI()}
 async function autoLocate(){
   if(!navigator.geolocation||(here&&here.source==="gps"&&Date.now()-here.at<5*60000))return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
