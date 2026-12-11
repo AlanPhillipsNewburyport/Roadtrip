@@ -275,7 +275,7 @@ $("gps").onclick=()=>{
   m.textContent="Finding you…";$("sign").classList.add("loading");
   navigator.geolocation.getCurrentPosition(pos=>{$("sign").classList.remove("loading");m.textContent="Got it, accurate to about "+Math.round(pos.coords.accuracy)+" m.";setHere({lat:pos.coords.latitude,lon:pos.coords.longitude},null,"gps")},
   err=>{$("sign").classList.remove("loading");m.className="msg err";m.textContent=err.code===1?"Location is blocked in this viewer. Pick the town you're near, or paste coordinates from your Maps app.":"Couldn't get a fix ("+err.message+"). Try again or pick a town.";},
-  {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  {enableHighAccuracy:true,timeout:15000,maximumAge:0});
 };
 const townOpts='<option value="">Choose a town…</option>'+TOWNS.map((t,i)=>`<option value="${i}">${esc(t[0])}</option>`).join("");
 $("near").innerHTML=townOpts;
@@ -341,13 +341,13 @@ function showWai(d){
   $("waiPop").textContent=d.pop?d.pop.n.toLocaleString()+(d.pop.d?" ("+d.pop.d.slice(0,4)+")":""):"Not available";
   $("waiPeople").innerHTML=d.people.length?d.people.map(x=>`<li><b>${esc(x.name)}</b><span>${esc(x.job?x.job[0].toUpperCase()+x.job.slice(1):"Profession not listed")}</span></li>`).join(""):'<li><span>No well-known people listed for this town.</span></li>';
 }
-const gpsNow=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("none"));setTimeout(()=>rej(new Error("slow")),20000);navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lon:x.coords.longitude}),rej,{enableHighAccuracy:false,timeout:15000,maximumAge:120000})});
+const gpsNow=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("none"));setTimeout(()=>rej(new Error("slow")),20000);navigator.geolocation.getCurrentPosition(x=>res({lat:x.coords.latitude,lon:x.coords.longitude}),rej,{enableHighAccuracy:true,timeout:15000,maximumAge:0})});
 let waiBusy=false;
 async function whereAmI(){
   if(waiBusy)return;waiBusy=true;
   const m=$("waiMsg"),card=$("wai");m.className="msg";m.textContent="";card.classList.add("loading");
   let p=null;
-  try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here)p=here}
+  try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here){p=here;m.textContent="Couldn't get a fresh GPS fix. Showing your last location from "+when(here.at)+"."}}
   if(!p){card.classList.remove("loading");$("waiTown").textContent="Location needed";m.className="msg err";m.textContent="Allow location for this site, or set your location in Distance Calculator.";waiBusy=false;return}
   showDunkin(p);
   const cache=ls.get("trip.wai");
@@ -412,7 +412,8 @@ $("ef").onsubmit=async e=>{
     else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}vals[k]=n}}
   const entry={id:"e"+Date.now(),type:evType,at:Date.now(),...vals,place:"Locating…"};
   $("efSave").disabled=true;m.className="msg";m.textContent="Saving…";
-  const loc=await Promise.race([evLoc,new Promise(r=>setTimeout(()=>r(null),6000))]);
+  locateForEvent();
+  const loc=await Promise.race([evLoc,new Promise(r=>setTimeout(()=>r(null),8000))]);
   if(loc)Object.assign(entry,loc);
   events.unshift(entry);saveEvents();renderLog();
   if(!loc)evLoc.then(l=>{const x=events.find(v=>v.id===entry.id);if(x){Object.assign(x,l);saveEvents();renderLog()}});
@@ -529,11 +530,15 @@ function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
   document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="reports"){editId=null;renderReports()}}
 async function autoLocate(){
-  if(!navigator.geolocation||(here&&here.source==="gps"&&Date.now()-here.at<5*60000))return;
+  if(!navigator.geolocation)return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
   $("gps").click()}
 $("back").onclick=()=>{location.hash="";route()};
 addEventListener("hashchange",route);
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();return}
+  if(Date.now()-hiddenAt<3000)return;const v=location.hash.slice(1);
+  if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="events"&&evType)locateForEvent()});
 
 // Restore this device's last state, then connect the shared store Claude can read.
 const sv=ls.get("trip.stops");if(Array.isArray(sv)&&sv.every(ok))stops=sv;
