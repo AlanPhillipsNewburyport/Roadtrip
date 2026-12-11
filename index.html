@@ -81,6 +81,16 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .log li b{font-size:17px}.log li small{grid-column:1;color:var(--mut);font-size:13px}
 .log li button{grid-row:1/3;grid-column:2}
 .ok{color:var(--sign);font-weight:700}
+.tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;padding:16px 18px}
+.tot div{padding:8px 0;border-bottom:1px solid #ffffff2a}
+.tot span{display:block;font-size:14px;opacity:.9}
+.tot b{font-size:clamp(24px,6.5vw,32px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot .all{grid-column:1/-1;border-bottom:0;border-top:2px solid #ffffff55;padding-top:10px}
+.tot .all b{font-size:clamp(30px,8vw,40px)}
+.sep{border:0;border-top:3px solid var(--sign);margin:22px 0 14px}
+.rh{font-size:19px;margin:0 0 4px}
+.rep li.ed{display:block}
+.rep .edf label{margin-top:8px}
 </style>
 </head>
 <body class="home">
@@ -95,7 +105,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   <nav class="menu">
     <a class="tile" href="#events"><span>Enter Events<small>Gas, snacks, meals, hotel and mileage</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
-    <a class="tile soon" href="#reports"><span>Reports<small>Trip summary and daily recap</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#reports"><span>Reports<small>Spending totals and every entry</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
   </nav>
   <p class="muted" id="homeWhere" style="margin-top:16px"></p>
@@ -171,7 +181,13 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   </div>
   <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
-<section class="view" id="v-reports"><div class="panel ph"><h2>Reports</h2><p class="muted">Coming next: miles per day, time on the road and a recap built from your events.</p></div><div class="btns"><button class="homeBtn">Home</button></div></section>
+<section class="view" id="v-reports">
+  <div class="sign tot" id="totals"></div>
+  <hr class="sep">
+  <h2 class="rh">All entries, newest first</h2>
+  <ul class="log rep" id="repLog"></ul>
+  <div class="btns"><button class="homeBtn">Home</button></div>
+</section>
 </div>
 
 <script>
@@ -402,11 +418,49 @@ $("evLog").onclick=e=>{const b=e.target.closest("button[data-del]");if(!b)return
   else{b.dataset.armed="1";b.textContent="Tap again to delete";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="Delete"}},4000)}};
 renderLog();
 
+// Reports: totals by category, then every entry newest first with Edit.
+let editId=null;
+const pad=n=>String(n).padStart(2,"0");
+const toLocalInput=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+function renderReports(){
+  const sum=t=>events.filter(e=>e.type===t).reduce((a,e)=>a+(+e.dollars||0),0);
+  const T={gas:sum("gas"),hotel:sum("hotel"),snacks:sum("snacks"),meals:sum("meals")};
+  const all=T.gas+T.hotel+T.snacks+T.meals;
+  const gal=events.filter(e=>e.type==="gas").reduce((a,e)=>a+(+e.gallons||0),0);
+  $("totals").innerHTML=`<div><span>Gas${gal?" · "+gal.toLocaleString(undefined,{maximumFractionDigits:1})+" gal":""}</span><b>${money(T.gas)}</b></div><div><span>Hotels</span><b>${money(T.hotel)}</b></div><div><span>Snacks</span><b>${money(T.snacks)}</b></div><div><span>Meals</span><b>${money(T.meals)}</b></div><div class="all"><span>Total spent</span><b>${money(all)}</b></div>`;
+  const list=[...events].sort((a,b)=>b.at-a.at);
+  $("repLog").innerHTML=list.length?list.map(e=>e.id===editId?editForm(e):`<li><b>${evLine(e)}</b><small>${esc(stampTxt(e.at))} · ${esc(e.place||"")}</small><button class="ghost sm" data-edit="${esc(e.id)}">Edit</button></li>`).join(""):'<li><small>No entries yet. Add them in Enter Events.</small></li>';
+}
+function editForm(e){
+  const c=EV[e.type];
+  return `<li class="ed"><form class="edf" data-id="${esc(e.id)}" novalidate><b>Edit ${c.t}</b>`+
+    c.f.map(([k,l,st])=>`<label for="ed_${k}">${l}</label><input id="ed_${k}" name="${k}" value="${esc(e[k]??"")}" ${st==="text"?'type="text" maxlength="80"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("")+
+    `<label for="ed_at">Date and time</label><input id="ed_at" name="at" type="datetime-local" value="${toLocalInput(e.at)}">`+
+    `<label for="ed_place">Location</label><input id="ed_place" name="place" type="text" maxlength="80" value="${esc(e.place||"")}">`+
+    `<div class="btns"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button><button type="button" class="ghost" data-rm="1">Delete</button></div><div class="msg" id="edMsg"></div></form></li>`;
+}
+$("repLog").addEventListener("click",ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.edit){editId=b.dataset.edit;renderReports();const f=$("repLog").querySelector("form");if(f){f.scrollIntoView({block:"center"});const i=f.querySelector("input");if(i)i.focus()}return}
+  if(b.dataset.cancel){editId=null;renderReports();return}
+  if(b.dataset.rm){if(b.dataset.armed){events=events.filter(v=>v.id!==editId);editId=null;saveEvents();renderLog();renderReports()}else{b.dataset.armed="1";b.textContent="Tap again to delete"}}
+});
+$("repLog").addEventListener("submit",ev=>{
+  ev.preventDefault();const f=ev.target,e=events.find(v=>v.id===f.dataset.id);if(!e)return;
+  const c=EV[e.type],m=f.querySelector(".msg"),upd={};
+  for(const [k,l,st] of c.f){const v=f.elements[k].value.trim();
+    if(st==="text"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}upd[k]=v.slice(0,80)}
+    else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}upd[k]=n}}
+  const t=new Date(f.elements.at.value).getTime();if(isFinite(t))upd.at=t;
+  upd.place=f.elements.place.value.trim().slice(0,80);
+  Object.assign(e,upd);editId=null;saveEvents();renderLog();renderReports();
+});
+
 // Views
 const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
 function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
-  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI()}
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="reports"){editId=null;renderReports()}}
 async function autoLocate(){
   if(!navigator.geolocation||(here&&here.source==="gps"&&Date.now()-here.at<5*60000))return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
