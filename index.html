@@ -91,9 +91,19 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .rh{font-size:19px;margin:0 0 4px}
 .rep li.ed{display:block}
 .rep .edf label{margin-top:8px}
+.lock{position:fixed;inset:0;z-index:50;background:var(--sign);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px}
+.lock[hidden]{display:none}
+.lock form{width:min(320px,100%);text-align:center}
+.lock h2{font-size:30px;margin:0 0 6px;font-weight:800}
+.lock input{text-align:center;font-size:30px;letter-spacing:.4em;min-height:60px;margin:14px 0;background:#fff;color:#13201a;border:3px solid #fff}
+.lock button{width:100%;min-height:52px;font-size:19px;background:#fff;color:var(--sign);border-color:#fff}
+.lock .msg{color:#fff;font-weight:600}
+html.locked body>:not(.lock){visibility:hidden}
 </style>
 </head>
 <body class="home">
+<div class="lock" id="lock" hidden><form id="lockForm" novalidate><h2>Road trip companion</h2><p>Enter your password</p><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" aria-label="Password"><button type="submit">Unlock</button><div class="msg" id="pinMsg" aria-live="polite"></div></form></div>
+<script>try{if(localStorage.getItem("trip.unlocked")!=="f57e41d70894f912de0bc0f7aaebab21003c1ade3f64f81acee4872b686abaf0")document.documentElement.classList.add("locked")}catch(e){document.documentElement.classList.add("locked")}</script>
 <div class="wrap">
 <header>
   <button class="back" id="back" aria-label="Home">Home</button>
@@ -455,6 +465,15 @@ $("repLog").addEventListener("submit",ev=>{
   upd.place=f.elements.place.value.trim().slice(0,80);
   Object.assign(e,upd);editId=null;saveEvents();renderLog();renderReports();
 });
+
+// Master password: only a hash is stored here. Unlock is remembered on this device.
+const LOCK="f57e41d70894f912de0bc0f7aaebab21003c1ade3f64f81acee4872b686abaf0";
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+if(document.documentElement.classList.contains("locked")){$("lock").hidden=false;setTimeout(()=>$("pin").focus(),100)}
+$("lockForm").onsubmit=async e=>{e.preventDefault();
+  const ok=await sha("roadtrip-lock:"+$("pin").value.trim())===LOCK;
+  if(ok){try{localStorage.setItem("trip.unlocked",LOCK)}catch(x){}document.documentElement.classList.remove("locked");$("lock").hidden=true;$("pin").value=""}
+  else{$("pinMsg").textContent="That's not right. Try again.";$("pin").value="";$("pin").focus()}};
 
 // Views
 const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
