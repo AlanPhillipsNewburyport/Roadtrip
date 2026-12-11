@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,syst
 header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 header h1{font-size:clamp(24px,5vw,32px);line-height:1.05;margin:0;font-weight:800}
 .shield{flex:none;width:44px;height:48px}
-.back{display:none;border:0;background:none;color:var(--ink);font:600 16px Overpass,sans-serif;min-height:44px;padding:0 6px;cursor:pointer}
+.back{display:none;border:2px solid var(--sign);background:var(--card);color:var(--ink);font:700 16px Overpass,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;cursor:pointer}
 body:not(.home) .back{display:inline-block}
 .menu{display:grid;gap:12px}
 .tile{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:#fff;background:var(--sign);border:3px solid #fff;outline:2px solid var(--sign);border-radius:12px;padding:20px 22px;font-weight:800;font-size:22px;min-height:84px}
@@ -70,19 +70,30 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .wai li{padding:10px 0;border-bottom:1px solid #ffffff2a}.wai li:last-child{border-bottom:0}
 .wai li b{display:block;font-size:21px;line-height:1.2}.wai li span{font-size:15px;opacity:.9}
 .wai.loading{opacity:.55}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}
+.cats button{min-height:72px;font-size:21px;font-weight:800}
+.cats button[aria-pressed=true]{background:var(--card);color:var(--ink);outline:3px solid var(--sign)}
+.ef h2{font-size:24px;margin:0 0 4px}
+.ef input{font-size:20px;min-height:52px}
+.stamp{font-size:14px;color:var(--mut);margin:4px 0 8px}
+.log{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.log li b{font-size:17px}.log li small{grid-column:1;color:var(--mut);font-size:13px}
+.log li button{grid-row:1/3;grid-column:2}
+.ok{color:var(--sign);font-weight:700}
 </style>
 </head>
 <body class="home">
 <div class="wrap">
 <header>
-  <button class="back" id="back" aria-label="Back to menu">‹ Menu</button>
+  <button class="back" id="back" aria-label="Home">Home</button>
   <svg class="shield" viewBox="0 0 44 48" aria-hidden="true"><path d="M4 6c6 2 12 2 18-2 6 4 12 4 18 2 2 14 0 30-18 40C4 36 2 20 4 6z" fill="#fff" stroke="#13201a" stroke-width="1.5"/><path d="M6 8c5 1.5 11 1.5 16-1.5C27 9.5 33 9.5 38 8l.6 7H5.4z" fill="#c8102e"/><path d="M5.4 15h33.2c.2 10-3 22-16.6 29C8.4 37 5.2 25 5.4 15z" fill="#1f4e9c"/><text x="22" y="34" text-anchor="middle" fill="#fff" font-family="Overpass,sans-serif" font-weight="800" font-size="15">70</text></svg>
   <h1 id="title">Road trip companion</h1>
 </header>
 
 <section class="view on" id="v-home">
   <nav class="menu">
-    <a class="tile soon" href="#events"><span>Enter Events<small>Log stops, meals, fuel and sights</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#events"><span>Enter Events<small>Gas, snacks, meals, hotel and mileage</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile soon" href="#reports"><span>Reports<small>Trip summary and daily recap</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
@@ -137,11 +148,30 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
     <ul id="waiPeople"></ul>
   </div>
   <div class="msg" id="waiMsg"></div>
-  <div class="btns"><button id="waiHome">Home</button></div>
+  <div class="btns"><button class="homeBtn" id="waiHome">Home</button></div>
 </section>
 
-<section class="view" id="v-events"><div class="panel ph"><h2>Enter Events</h2><p class="muted">Coming next: log fuel, meals, sights and notes with time and place, so Claude can read them back.</p></div></section>
-<section class="view" id="v-reports"><div class="panel ph"><h2>Reports</h2><p class="muted">Coming next: miles per day, time on the road and a recap built from your events.</p></div></section>
+<section class="view" id="v-events">
+  <div class="panel" style="margin-top:0">
+    <h2>What are you logging?</h2>
+    <div class="cats" id="cats">
+      <button class="ghost" data-t="gas">Gas</button><button class="ghost" data-t="snacks">Snacks</button><button class="ghost" data-t="meals">Meals</button><button class="ghost" data-t="hotel">Hotel</button><button class="ghost" data-t="mileage">Mileage</button>
+    </div>
+  </div>
+  <form class="panel ef" id="ef" hidden novalidate>
+    <h2 id="efTitle"></h2>
+    <p class="stamp" id="efStamp"></p>
+    <div id="efFields"></div>
+    <div class="btns"><button type="submit" id="efSave">Save</button><button type="button" class="ghost" id="efCancel">Cancel</button></div>
+    <div class="msg" id="efMsg" aria-live="polite"></div>
+  </form>
+  <div class="panel">
+    <h2>Recent entries</h2>
+    <ul class="log" id="evLog"></ul>
+  </div>
+  <div class="btns"><button class="homeBtn">Home</button></div>
+</section>
+<section class="view" id="v-reports"><div class="panel ph"><h2>Reports</h2><p class="muted">Coming next: miles per day, time on the road and a recap built from your events.</p></div><div class="btns"><button class="homeBtn">Home</button></div></section>
 </div>
 
 <script>
@@ -301,11 +331,80 @@ async function whereAmI(){
   }
   card.classList.remove("loading");waiBusy=false;
 }
-$("waiHome").onclick=()=>{location.hash="";route()};
+for(const b of document.querySelectorAll(".homeBtn"))b.onclick=()=>{location.hash="";route()};
+
+// Enter Events: each entry gets a date/time stamp and the town where it was entered. Stored on this phone under trip.events for Reports.
+const EV={gas:{t:"Gas",f:[["gallons","Gallons","0.001"],["dollars","Dollars","0.01"]]},
+ snacks:{t:"Snacks",f:[["dollars","Dollars","0.01"]]},
+ meals:{t:"Meals",f:[["dollars","Dollars","0.01"]]},
+ hotel:{t:"Hotel",f:[["dollars","Dollars","0.01"],["name","Hotel name","text"]]},
+ mileage:{t:"Mileage",f:[["odometer","Current mileage (odometer)","1"]]}};
+let events=(ls.get("trip.events")||[]).filter(e=>e&&EV[e.type]);
+let evType=null,evLoc=null;
+const money=n=>"$"+(+n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const stampTxt=t=>new Date(t).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const saveEvents=()=>ls.set("trip.events",events);
+async function townAt(p){
+  try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`,{signal:ac.signal});
+    const a=(await r.json()).address||{};const n=a.city||a.town||a.village||a.hamlet||a.municipality||a.county;
+    if(n)return n+(a["ISO3166-2-lvl4"]?", "+a["ISO3166-2-lvl4"].split("-")[1]:a.state?", "+a.state:"");
+  }catch(e){}
+  return nearestTown(p)||`${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`;
+}
+function locateForEvent(){
+  evLoc=(async()=>{let p=null;try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here)p=here}
+    if(!p)return {place:"Location unavailable"};
+    return {lat:+p.lat.toFixed(5),lon:+p.lon.toFixed(5),place:await townAt(p)}})();
+  evLoc.then(l=>{if(!$("ef").hidden)$("efStamp").textContent=stampTxt(Date.now())+" · "+l.place});
+}
+function openEv(t){
+  evType=t;const c=EV[t];
+  for(const b of $("cats").children)b.setAttribute("aria-pressed",b.dataset.t===t);
+  $("efTitle").textContent=c.t;$("efMsg").textContent="";$("efMsg").className="msg";
+  $("efStamp").textContent=stampTxt(Date.now())+" · finding your location…";
+  $("efFields").innerHTML=c.f.map(([k,l,st])=>`<label for="ev_${k}">${l}</label><input id="ev_${k}" ${st==="text"?'type="text" maxlength="80" autocomplete="off"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("");
+  $("ef").hidden=false;$("ef").scrollIntoView({behavior:"smooth",block:"start"});
+  setTimeout(()=>{const i=$("efFields").querySelector("input");if(i)i.focus()},300);
+  locateForEvent();
+}
+function closeEv(){evType=null;$("ef").hidden=true;for(const b of $("cats").children)b.setAttribute("aria-pressed","false")}
+$("cats").onclick=e=>{const b=e.target.closest("button");if(b)openEv(b.dataset.t)};
+$("efCancel").onclick=closeEv;
+$("ef").onsubmit=async e=>{
+  e.preventDefault();if(!evType)return;
+  const c=EV[evType],m=$("efMsg"),vals={};
+  for(const [k,l,st] of c.f){const v=$("ev_"+k).value.trim();
+    if(st==="text"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}vals[k]=v.slice(0,80)}
+    else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}vals[k]=n}}
+  const entry={id:"e"+Date.now(),type:evType,at:Date.now(),...vals,place:"Locating…"};
+  $("efSave").disabled=true;m.className="msg";m.textContent="Saving…";
+  const loc=await Promise.race([evLoc,new Promise(r=>setTimeout(()=>r(null),6000))]);
+  if(loc)Object.assign(entry,loc);
+  events.unshift(entry);saveEvents();renderLog();
+  if(!loc)evLoc.then(l=>{const x=events.find(v=>v.id===entry.id);if(x){Object.assign(x,l);saveEvents();renderLog()}});
+  $("efSave").disabled=false;const t=c.t;closeEv();
+  m.textContent="";
+  flash(`${t} saved.`);
+};
+function flash(t){let f=$("evFlash");if(!f){f=document.createElement("p");f.id="evFlash";f.className="ok";$("cats").after(f)}f.textContent=t;clearTimeout(flash.t);flash.t=setTimeout(()=>f.textContent="",4000)}
+function evLine(e){
+  if(e.type==="gas")return `Gas · ${(+e.gallons).toLocaleString()} gal · ${money(e.dollars)}`;
+  if(e.type==="hotel")return `Hotel · ${esc(e.name)} · ${money(e.dollars)}`;
+  if(e.type==="mileage")return `Mileage · ${Math.round(e.odometer).toLocaleString()}`;
+  return `${EV[e.type].t} · ${money(e.dollars)}`;
+}
+function renderLog(){
+  $("evLog").innerHTML=events.length?events.slice(0,8).map(e=>`<li><b>${evLine(e)}</b><small>${esc(stampTxt(e.at))} · ${esc(e.place||"")}</small><button class="ghost sm" data-del="${esc(e.id)}" aria-label="Delete this entry">Delete</button></li>`).join(""):'<li><small>Nothing logged yet.</small></li>';
+}
+$("evLog").onclick=e=>{const b=e.target.closest("button[data-del]");if(!b)return;
+  if(b.dataset.armed){events=events.filter(v=>v.id!==b.dataset.del);saveEvents();renderLog()}
+  else{b.dataset.armed="1";b.textContent="Tap again to delete";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="Delete"}},4000)}};
+renderLog();
 
 // Views
 const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
-function route(){const h=location.hash.slice(1),v=views[h]?h:"home";
+function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
   document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI()}
 async function autoLocate(){
