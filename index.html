@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road trip companion</title>
-<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and lists how far each stop on the route is, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
+<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator and Reports. The distance calculator takes your current position and lists estimated road miles to each stop on the route, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -82,7 +82,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 
 <section class="view" id="v-distance">
   <div class="sign" id="sign" aria-live="polite">
-    <div class="top"><span id="fromLbl">Set your location below</span><span id="unitLbl">miles</span></div>
+    <div class="top"><span id="fromLbl">Set your location below</span><span id="unitLbl">road miles</span></div>
     <div id="rows"></div>
   </div>
 
@@ -113,7 +113,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
     <div class="btns"><button id="addBtn">Add stop</button><button class="ghost" id="resetBtn">Reset to original 5</button></div>
     <div class="msg" id="stopMsg"></div>
   </details>
-  <p class="muted">Miles are straight-line. "Road" is an estimate (about 15% longer, summed leg by leg along your stop order). Tap Directions for exact driving miles in Google Maps.</p>
+  <p class="muted">All distances are road miles, estimated leg by leg along your stops in order, so expect them within about 5 to 10% of your odometer. Tap Directions for exact turn-by-turn miles in Google Maps.</p>
   <p class="muted" id="syncTxt"></p>
 </section>
 
@@ -143,7 +143,7 @@ const ok=p=>p&&isFinite(p.lat)&&isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p
 function parseCoords(t){const m=String(t).match(/(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)/);if(!m)return null;const p={lat:+m[1],lon:+m[2]};return ok(p)?p:null}
 
 function render(){
-  $("unitLbl").textContent=km?"km":"miles";$("units").textContent=km?"Show miles":"Show km";
+  $("unitLbl").textContent=km?"road km":"road miles";$("units").textContent=km?"Show miles":"Show km";
   const rows=$("rows");
   if(!stops.length){rows.innerHTML='<div class="empty">No stops. Add one under Edit stops.</div>';}
   else if(!here){rows.innerHTML=stops.map(s=>`<div class="row"><div class="nm">${esc(s.name)}</div><div class="mi">–</div></div>`).join("");}
@@ -153,11 +153,12 @@ function render(){
     if(nextI<0)nextI=stops.length-1;
     let road=0,prev=here;
     rows.innerHTML=stops.map((s,i)=>{
-      const d=hav(here,s),past=i<nextI;
+      const past=i<nextI;
       if(!past){road+=hav(prev,s)*ROAD;prev=s}
+      const d=past?hav(here,s)*ROAD:road;
       const dir=`https://www.google.com/maps/dir/?api=1&origin=${here.lat},${here.lon}&destination=${s.lat},${s.lon}&travelmode=driving`;
       return `<div class="row${i===nextI?" next":""}${past?" past":""}"><div class="nm">${esc(s.name)}</div><div class="mi">${fmt(d)}</div>
-      <div class="sub"><span>${past?"Behind you":"≈ "+fmt(road)+" "+(km?"km":"mi")+" by road"}</span><a href="${dir}" target="_blank" rel="noopener">Directions</a></div></div>`}).join("");
+      <div class="sub"><span>${past?"Behind you":i===nextI?"Next stop":"Via the stops before it"}</span><a href="${dir}" target="_blank" rel="noopener">Directions</a></div></div>`}).join("");
   }
   $("fromLbl").textContent=here?"From "+(here.label||"your location"):"Set your location below";
   $("whereTxt").textContent=here?`${here.label||"Your location"} (${here.lat.toFixed(4)}, ${here.lon.toFixed(4)}), set ${when(here.at)}`:"No location yet.";
