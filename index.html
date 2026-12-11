@@ -99,6 +99,10 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .lock button{width:100%;min-height:52px;font-size:19px;background:#fff;color:var(--sign);border-color:#fff}
 .lock .msg{color:#fff;font-weight:600}
 html.locked body>:not(.lock){visibility:hidden}
+.dnk{border-top:2px solid #ffffff55;padding-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:baseline}
+.dnk b{font-size:19px;line-height:1.2}.dnk a{color:#fff}
+.dnk .dm{grid-row:1/3;grid-column:2;font-weight:800;font-size:clamp(24px,6.5vw,32px);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.dnk .dm small{font-size:14px;font-weight:600;margin-left:3px}
 </style>
 </head>
 <body class="home">
@@ -166,6 +170,8 @@ html.locked body>:not(.lock){visibility:hidden}
     <p class="pop" id="waiPop">–</p>
     <p class="lbl">Most famous people from here</p>
     <ul id="waiPeople"></ul>
+    <p class="lbl" style="margin-top:14px">Closest Dunkin' to the west</p>
+    <div class="dnk" id="waiDunkin"><span>Looking…</span></div>
   </div>
   <div class="msg" id="waiMsg"></div>
   <div class="btns"><button class="homeBtn" id="waiHome">Home</button></div>
@@ -343,6 +349,7 @@ async function whereAmI(){
   let p=null;
   try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here)p=here}
   if(!p){card.classList.remove("loading");$("waiTown").textContent="Location needed";m.className="msg err";m.textContent="Allow location for this site, or set your location in Distance Calculator.";waiBusy=false;return}
+  showDunkin(p);
   const cache=ls.get("trip.wai");
   if(cache&&cache.key===rnd(p))showWai(cache.d);
   try{
@@ -474,6 +481,35 @@ $("lockForm").onsubmit=async e=>{e.preventDefault();
   const ok=await sha("roadtrip-lock:"+$("pin").value.trim())===LOCK;
   if(ok){try{localStorage.setItem("trip.unlocked",LOCK)}catch(x){}document.documentElement.classList.remove("locked");$("lock").hidden=true;$("pin").value=""}
   else{$("pinMsg").textContent="That's not right. Try again.";$("pin").value="";$("pin").focus()}};
+
+// Closest Dunkin' west of here, from OpenStreetMap via Overpass (mirrors tried in turn).
+const OVERPASS=["https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter"];
+async function overpass(q){
+  for(const u of OVERPASS){try{const ac=new AbortController();setTimeout(()=>ac.abort(),15000);
+    const r=await fetch(u+"?data="+encodeURIComponent(q),{signal:ac.signal});if(!r.ok)continue;return (await r.json()).elements||[]}catch(e){}}
+  throw new Error("overpass");
+}
+async function dunkinFor(p){
+  for(const km of [40,160]){
+    const q=`[out:json][timeout:25];(nwr["brand:wikidata"="Q847743"](around:${km*1000},${p.lat},${p.lon});nwr["brand"="Dunkin'"](around:${km*1000},${p.lat},${p.lon}););out center tags;`;
+    const els=await overpass(q);
+    const west=els.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,t:e.tags||{}})).filter(e=>isFinite(e.lat)&&isFinite(e.lon)&&e.lon<p.lon)
+      .map(e=>({...e,d:hav(p,e)})).sort((a,b)=>a.d-b.d);
+    if(west.length){const e=west[0],t=e.t;
+      let addr=[[t["addr:housenumber"],t["addr:street"]].filter(Boolean).join(" "),[t["addr:city"],t["addr:state"]].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+      if(!t["addr:city"])addr=[addr,await townAt(e)].filter(Boolean).join(", ");
+      return {lat:e.lat,lon:e.lon,addr:addr||"Address not listed",road:e.d*(e.d<30?1.25:ROAD)}}
+  }
+  return null;
+}
+async function showDunkin(p){
+  const el=$("waiDunkin");el.innerHTML="<span>Looking…</span>";
+  try{const d=await dunkinFor(p);
+    if(!d){el.innerHTML="<span>None found within 100 miles to the west.</span>";return}
+    const url=`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}&travelmode=driving`;
+    el.innerHTML=`<b>Dunkin'</b><a href="${url}" target="_blank" rel="noopener">${esc(d.addr)}</a><span class="dm">${fmt(d.road)}<small>road mi</small></span>`;
+  }catch(e){el.innerHTML="<span>Couldn't search for Dunkin' right now.</span>"}
+}
 
 // Views
 const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
