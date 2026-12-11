@@ -327,13 +327,13 @@ async function factsFor(qid){
     sparql(`SELECT ?pop ?d ?r WHERE{wd:${qid} p:P1082 ?st.?st ps:P1082 ?pop;wikibase:rank ?r. FILTER(?r!=wikibase:DeprecatedRank) OPTIONAL{?st pq:P585 ?d}}`),
     sparql(`SELECT ?p ?l WHERE{?p wdt:P19 wd:${qid}. ?p wikibase:sitelinks ?l} ORDER BY DESC(?l) LIMIT 5`)]);
   const ids=top.map(b=>"wd:"+b.p.value.split("/").pop()).filter(x=>/^wd:Q\d+$/.test(x));
-  const ppl=ids.length?await sparql(`SELECT ?p ?n ?l ?o ?ol WHERE{VALUES ?p{${ids.join(" ")}} ?p wdt:P31 wd:Q5;wikibase:sitelinks ?l;rdfs:label ?n FILTER(lang(?n)="en") OPTIONAL{?p wdt:P106 ?oc.?oc rdfs:label ?o FILTER(lang(?o)="en") ?oc wikibase:sitelinks ?ol}}`):[];
+  const ppl=ids.length?await sparql(`SELECT ?p ?n ?l ?o ?ol ?ds WHERE{VALUES ?p{${ids.join(" ")}} ?p wdt:P31 wd:Q5;wikibase:sitelinks ?l;rdfs:label ?n FILTER(lang(?n)="en") OPTIONAL{?p schema:description ?ds FILTER(lang(?ds)="en")} OPTIONAL{?p wdt:P106 ?oc.?oc rdfs:label ?o FILTER(lang(?o)="en") ?oc wikibase:sitelinks ?ol}}`):[];
   let pop=null;
   for(const b of pb){const c={n:+b.pop.value,d:b.d?b.d.value:"",pref:b.r.value.endsWith("PreferredRank")};
     if(!pop||(c.pref&&!pop.pref)||(c.pref===pop.pref&&c.d>pop.d))pop=c}
   const m=new Map();
   for(const b of ppl){const id=b.p.value;let e=m.get(id);if(!e){e={name:b.n.value,links:+b.l.value,job:"",jl:-1};m.set(id,e)}
-    if(b.o&&+b.ol.value>e.jl){e.job=b.o.value;e.jl=+b.ol.value}}
+    if(b.o){const sc=+b.ol.value+((b.ds&&b.ds.value.toLowerCase().includes(b.o.value.toLowerCase()))?100000:0);if(sc>e.jl){e.job=b.o.value;e.jl=sc}}}
   return {pop,people:[...m.values()].sort((a,b)=>b.links-a.links).slice(0,2)};
 }
 function showWai(d){
@@ -489,23 +489,35 @@ async function overpass(q){
     const r=await fetch(u+"?data="+encodeURIComponent(q),{signal:ac.signal});if(!r.ok)continue;return (await r.json()).elements||[]}catch(e){}}
   throw new Error("overpass");
 }
-async function dunkinFor(p){
-  for(const km of [40,160]){
-    const q=`[out:json][timeout:25];(nwr["brand:wikidata"="Q847743"](around:${km*1000},${p.lat},${p.lon});nwr["brand"="Dunkin'"](around:${km*1000},${p.lat},${p.lon}););out center tags;`;
-    const els=await overpass(q);
-    const west=els.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,t:e.tags||{}})).filter(e=>isFinite(e.lat)&&isFinite(e.lon)&&e.lon<p.lon)
-      .map(e=>({...e,d:hav(p,e)})).sort((a,b)=>a.d-b.d);
-    if(west.length){const e=west[0],t=e.t;
-      let addr=[[t["addr:housenumber"],t["addr:street"]].filter(Boolean).join(" "),[t["addr:city"],t["addr:state"]].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-      if(!t["addr:city"])addr=[addr,await townAt(e)].filter(Boolean).join(", ");
-      return {lat:e.lat,lon:e.lon,addr:addr||"Address not listed",road:e.d*(e.d<30?1.25:ROAD)}}
+async function dunkinNominatim(p){
+  for(const [dLat,dLon] of [[0.25,0.35],[0.7,1],[1.6,2.4]]){
+    const ac=new AbortController();setTimeout(()=>ac.abort(),12000);
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=Dunkin&limit=40&bounded=1&addressdetails=1&accept-language=en&viewbox=${p.lon-dLon},${p.lat+dLat},${p.lon},${p.lat-dLat}`,{signal:ac.signal});
+    if(!r.ok)throw new Error("osm");
+    const best=(await r.json()).filter(x=>/dunkin/i.test(x.name||"")&&+x.lon<p.lon).map(x=>({lat:+x.lat,lon:+x.lon,a:x.address||{}})).map(x=>({...x,d:hav(p,x)})).sort((m,n)=>m.d-n.d)[0];
+    if(best){const a=best.a;return {lat:best.lat,lon:best.lon,d:best.d,addr:[[a.house_number,a.road].filter(Boolean).join(" "),[a.city||a.town||a.village||a.hamlet,a["ISO3166-2-lvl4"]?a["ISO3166-2-lvl4"].split("-")[1]:a.state].filter(Boolean).join(", ")].filter(Boolean).join(", ")}}
+    await new Promise(r=>setTimeout(r,1100));
   }
   return null;
+}
+async function dunkinOverpass(p){
+  const q=`[out:json][timeout:25];nwr["brand:wikidata"="Q847743"](around:160000,${p.lat},${p.lon});out center tags;`;
+  const e=(await overpass(q)).map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,t:e.tags||{}})).filter(e=>isFinite(e.lat)&&e.lon<p.lon).map(e=>({...e,d:hav(p,e)})).sort((a,b)=>a.d-b.d)[0];
+  if(!e)return null;const t=e.t;
+  return {lat:e.lat,lon:e.lon,d:e.d,addr:[[t["addr:housenumber"],t["addr:street"]].filter(Boolean).join(" "),[t["addr:city"],t["addr:state"]].filter(Boolean).join(", ")].filter(Boolean).join(", ")};
+}
+async function dunkinFor(p){
+  let d=null;
+  try{d=await dunkinNominatim(p)}catch(e){}
+  if(!d){try{d=await dunkinOverpass(p)}catch(e){if(d===null)throw e}}
+  if(!d)return null;
+  if(!d.addr)d.addr=await townAt(d);
+  return {...d,road:d.d*(d.d<30?1.25:ROAD)};
 }
 async function showDunkin(p){
   const el=$("waiDunkin");el.innerHTML="<span>Looking…</span>";
   try{const d=await dunkinFor(p);
-    if(!d){el.innerHTML="<span>None found within 100 miles to the west.</span>";return}
+    if(!d){el.innerHTML="<span>None found to the west within about 100 miles.</span>";return}
     const url=`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}&travelmode=driving`;
     el.innerHTML=`<b>Dunkin'</b><a href="${url}" target="_blank" rel="noopener">${esc(d.addr)}</a><span class="dm">${fmt(d.road)}<small>road mi</small></span>`;
   }catch(e){el.innerHTML="<span>Couldn't search for Dunkin' right now.</span>"}
