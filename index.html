@@ -194,6 +194,7 @@ html.locked body>:not(.lock){visibility:hidden}
   <div class="panel">
     <h2>Recent entries</h2>
     <ul class="log" id="evLog"></ul>
+    <p class="muted syncTxt"></p>
   </div>
   <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
@@ -202,6 +203,15 @@ html.locked body>:not(.lock){visibility:hidden}
   <hr class="sep">
   <h2 class="rh">All entries, newest first</h2>
   <ul class="log rep" id="repLog"></ul>
+  <p class="muted syncTxt"></p>
+  <details class="panel" id="shareBox">
+    <summary>Sharing setup</summary>
+    <p class="muted">Both phones share one private data store. Paste the access key from the setup steps once on each phone.</p>
+    <label for="shareKey">Access key</label>
+    <input id="shareKey" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <div class="btns"><button id="shareSave">Save and sync</button><button class="ghost" id="shareOff">Stop sharing on this phone</button></div>
+    <div class="msg" id="shareMsg"></div>
+  </details>
   <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
 </div>
@@ -376,7 +386,9 @@ let events=(ls.get("trip.events")||[]).filter(e=>e&&EV[e.type]);
 let evType=null,evLoc=null;
 const money=n=>"$"+(+n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const stampTxt=t=>new Date(t).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-const saveEvents=()=>ls.set("trip.events",events);
+let deleted=ls.get("trip.deleted")||{};
+const saveEvents=()=>{ls.set("trip.events",events);ls.set("trip.deleted",deleted);syncSoon()};
+const delEvent=id=>{events=events.filter(v=>v.id!==id);deleted[id]=Date.now();saveEvents()};
 async function townAt(p){
   try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);
     const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`,{signal:ac.signal});
@@ -410,13 +422,13 @@ $("ef").onsubmit=async e=>{
   for(const [k,l,st] of c.f){const v=$("ev_"+k).value.trim();
     if(st==="text"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}vals[k]=v.slice(0,80)}
     else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}vals[k]=n}}
-  const entry={id:"e"+Date.now(),type:evType,at:Date.now(),...vals,place:"Locating…"};
+  const entry={id:"e"+Date.now()+Math.random().toString(36).slice(2,6),type:evType,at:Date.now(),u:Date.now(),...vals,place:"Locating…"};
   $("efSave").disabled=true;m.className="msg";m.textContent="Saving…";
   locateForEvent();
   const loc=await Promise.race([evLoc,new Promise(r=>setTimeout(()=>r(null),8000))]);
   if(loc)Object.assign(entry,loc);
   events.unshift(entry);saveEvents();renderLog();
-  if(!loc)evLoc.then(l=>{const x=events.find(v=>v.id===entry.id);if(x){Object.assign(x,l);saveEvents();renderLog()}});
+  if(!loc)evLoc.then(l=>{const x=events.find(v=>v.id===entry.id);if(x){Object.assign(x,l);x.u=Date.now();saveEvents();renderLog()}});
   $("efSave").disabled=false;const t=c.t;closeEv();
   m.textContent="";
   flash(`${t} saved.`);
@@ -432,7 +444,7 @@ function renderLog(){
   $("evLog").innerHTML=events.length?events.slice(0,8).map(e=>`<li><b>${evLine(e)}</b><small>${esc(stampTxt(e.at))} · ${esc(e.place||"")}</small><button class="ghost sm" data-del="${esc(e.id)}" aria-label="Delete this entry">Delete</button></li>`).join(""):'<li><small>Nothing logged yet.</small></li>';
 }
 $("evLog").onclick=e=>{const b=e.target.closest("button[data-del]");if(!b)return;
-  if(b.dataset.armed){events=events.filter(v=>v.id!==b.dataset.del);saveEvents();renderLog()}
+  if(b.dataset.armed){delEvent(b.dataset.del);renderLog()}
   else{b.dataset.armed="1";b.textContent="Tap again to delete";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="Delete"}},4000)}};
 renderLog();
 
@@ -461,7 +473,7 @@ $("repLog").addEventListener("click",ev=>{
   const b=ev.target.closest("button");if(!b)return;
   if(b.dataset.edit){editId=b.dataset.edit;renderReports();const f=$("repLog").querySelector("form");if(f){f.scrollIntoView({block:"center"});const i=f.querySelector("input");if(i)i.focus()}return}
   if(b.dataset.cancel){editId=null;renderReports();return}
-  if(b.dataset.rm){if(b.dataset.armed){events=events.filter(v=>v.id!==editId);editId=null;saveEvents();renderLog();renderReports()}else{b.dataset.armed="1";b.textContent="Tap again to delete"}}
+  if(b.dataset.rm){if(b.dataset.armed){delEvent(editId);editId=null;renderLog();renderReports()}else{b.dataset.armed="1";b.textContent="Tap again to delete"}}
 });
 $("repLog").addEventListener("submit",ev=>{
   ev.preventDefault();const f=ev.target,e=events.find(v=>v.id===f.dataset.id);if(!e)return;
@@ -471,7 +483,7 @@ $("repLog").addEventListener("submit",ev=>{
     else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}upd[k]=n}}
   const t=new Date(f.elements.at.value).getTime();if(isFinite(t))upd.at=t;
   upd.place=f.elements.place.value.trim().slice(0,80);
-  Object.assign(e,upd);editId=null;saveEvents();renderLog();renderReports();
+  upd.u=Date.now();Object.assign(e,upd);editId=null;saveEvents();renderLog();renderReports();
 });
 
 // Master password: only a hash is stored here. Unlock is remembered on this device.
@@ -524,11 +536,68 @@ async function showDunkin(p){
   }catch(e){el.innerHTML="<span>Couldn't search for Dunkin' right now.</span>"}
 }
 
+// Shared events: both phones sync to events.json in a private GitHub repo. Newest edit wins; deletions are kept so they spread.
+const DATA_URL="https://api.github.com/repos/AlanPhillipsNewburyport/roadtrip-data/contents/events.json";
+let shareKey=ls.get("trip.shareKey")||"",syncing=false,syncAgain=false,syncT=0,lastSync=ls.get("trip.lastSync")||0;
+const b64e=t=>btoa(unescape(encodeURIComponent(t))),b64d=t=>decodeURIComponent(escape(atob(t.replace(/\s/g,""))));
+function syncStatus(t,err){for(const el of document.querySelectorAll(".syncTxt")){el.textContent=t;el.style.color=err?"var(--red)":""}}
+function showSyncState(){syncStatus(!shareKey?"Not shared yet. Set it up under Sharing setup in Reports.":lastSync?"Shared between both phones · last synced "+when(lastSync):"Shared · not synced yet")}
+async function ghReq(method,body){
+  const r=await fetch(DATA_URL+(method==="GET"?"?t="+Date.now():""),{method,cache:"no-store",headers:{Authorization:"Bearer "+shareKey,Accept:"application/vnd.github+json"},body:body?JSON.stringify(body):undefined});
+  return r;
+}
+const vu=e=>+(e.u||e.at||0);
+function merge(remote){
+  const del={...(remote.deleted||{})};for(const [k,v] of Object.entries(deleted))del[k]=Math.max(del[k]||0,v);
+  const m=new Map();
+  for(const e of [...(remote.events||[]),...events]){if(!e||!e.id||!EV[e.type])continue;const o=m.get(e.id);if(!o||vu(e)>vu(o))m.set(e.id,e)}
+  for(const id of Object.keys(del))m.delete(id);
+  return {events:[...m.values()].sort((a,b)=>b.at-a.at),deleted:del};
+}
+async function sync(){
+  if(!shareKey||!navigator.onLine)return showSyncState();
+  if(syncing){syncAgain=true;return}
+  syncing=true;
+  try{
+    for(let tries=0;tries<4;tries++){
+      const g=await ghReq("GET");
+      if(g.status===401||g.status===403)throw new Error("key");
+      if(g.status!==200&&g.status!==404)throw new Error("net");
+      let remote={events:[],deleted:{}},sha;
+      if(g.status===200){const j=await g.json();sha=j.sha;try{remote=JSON.parse(b64d(j.content))}catch(e){}}
+      const mg=merge(remote);
+      const canon=o=>Object.keys(o).sort().map(k=>[k,o[k]]);
+      const norm=r=>JSON.stringify({e:[...(r.events||[])].sort((x,y)=>x.id<y.id?-1:1).map(canon),d:Object.keys(r.deleted||{}).sort()});
+      const same=norm(mg)===norm(remote);
+      events=mg.events;deleted=mg.deleted;ls.set("trip.events",events);ls.set("trip.deleted",deleted);
+      renderLog();if(location.hash==="#reports"&&!editId)renderReports();
+      if(same&&g.status===200)break;
+      const put=await ghReq("PUT",{message:"Update trip events",content:b64e(JSON.stringify(mg,null,1)),...(sha?{sha}:{})});
+      if(put.status===200||put.status===201)break;
+      if(put.status===401||put.status===403)throw new Error("key");
+      if(put.status===404)throw new Error("repo");
+      if(put.status!==409&&put.status!==422)throw new Error("net");
+    }
+    lastSync=Date.now();ls.set("trip.lastSync",lastSync);showSyncState();
+  }catch(e){
+    syncStatus(e.message==="key"?"Sharing key was refused. Check it under Sharing setup in Reports.":e.message==="repo"?"Can't find the shared data store. Check the setup steps.":"Couldn't sync right now. Your entries are safe on this phone and will sync later.",true);
+  }finally{syncing=false;if(syncAgain){syncAgain=false;setTimeout(sync,500)}}
+}
+function syncSoon(){clearTimeout(syncT);syncT=setTimeout(sync,1200)}
+$("shareKey").value=shareKey?"••••••••":"";
+$("shareSave").onclick=async()=>{const v=$("shareKey").value.trim();if(v&&!v.startsWith("••")){shareKey=v;ls.set("trip.shareKey",v)}
+  if(!shareKey){$("shareMsg").textContent="Paste the access key first.";return}
+  $("shareMsg").textContent="Syncing…";await sync();$("shareMsg").textContent=document.querySelector(".syncTxt").textContent;$("shareKey").value="••••••••"};
+$("shareOff").onclick=()=>{shareKey="";try{localStorage.removeItem("trip.shareKey")}catch(e){}$("shareKey").value="";$("shareMsg").textContent="This phone no longer shares. Its entries stay here.";showSyncState()};
+addEventListener("online",sync);
+setInterval(()=>{if(!document.hidden&&(location.hash==="#reports"||location.hash==="#events"))sync()},60000);
+showSyncState();sync();
+
 // Views
 const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
 function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
-  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="reports"){editId=null;renderReports()}}
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="reports"){editId=null;renderReports()}if(v==="reports"||v==="events")sync()}
 async function autoLocate(){
   if(!navigator.geolocation)return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
@@ -538,7 +607,7 @@ addEventListener("hashchange",route);
 let hiddenAt=0;
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();return}
   if(Date.now()-hiddenAt<3000)return;const v=location.hash.slice(1);
-  if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="events"&&evType)locateForEvent()});
+  if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="events"&&evType)locateForEvent();if(v==="events"||v==="reports"||v==="")sync()});
 
 // Restore this device's last state, then connect the shared store Claude can read.
 const sv=ls.get("trip.stops");if(Array.isArray(sv)&&sv.every(ok))stops=sv;
