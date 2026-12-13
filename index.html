@@ -166,7 +166,7 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
     <label for="addFrom">Location</label>
     <select id="addFrom"></select>
     <input id="addCoords" placeholder="…or paste coordinates" style="margin-top:8px" autocomplete="off">
-    <div class="btns"><button id="addBtn">Add stop</button><button class="ghost" id="resetBtn">Reset to original 5</button></div>
+    <div class="btns"><button id="addBtn">Add stop</button><button class="ghost" id="resetBtn">Reset to original list</button></div>
     <div class="msg" id="stopMsg"></div>
   </details>
   <p class="muted">All distances are road miles, estimated leg by leg along your stops in order, so expect them within about 5 to 10% of your odometer. Tap Directions for exact turn-by-turn miles in Google Maps.</p>
@@ -246,9 +246,13 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
 const DEFAULT_STOPS=[
  {name:"Grantville, PA",lat:40.3801,lon:-76.6719},
  {name:"Columbus, OH",lat:39.9612,lon:-82.9988},
- {name:"St. Charles, MO",lat:38.7881,lon:-90.4974},
+ {name:"Dayton, OH",lat:39.7589,lon:-84.1916},
+ {name:"Indianapolis, IN",lat:39.7684,lon:-86.1581},
+ {name:"St. Louis, MO",lat:38.6270,lon:-90.1994},
+ {name:"Kansas City, MO",lat:39.0997,lon:-94.5786},
  {name:"Salina, KS",lat:38.8403,lon:-97.6114},
  {name:"Denver, CO",lat:39.7392,lon:-104.9903}];
+const STOPS_VER=2;
 // Towns along the likely route (I-90, I-84, I-81, I-76, I-70), west-bound order.
 const TOWNS=[["Newburyport, MA",42.8126,-70.8773],["Worcester, MA",42.2626,-71.8023],["Sturbridge, MA",42.1084,-72.0787],["Hartford, CT",41.7658,-72.6734],["Waterbury, CT",41.5582,-73.0515],["Danbury, CT",41.3948,-73.454],["Newburgh, NY",41.5034,-74.0104],["Port Jervis, NY",41.3751,-74.6927],["Scranton, PA",41.409,-75.6624],["Wilkes-Barre, PA",41.2459,-75.8813],["Hazleton, PA",40.9584,-75.9746],["Grantville, PA",40.3801,-76.6719],["Harrisburg, PA",40.2732,-76.8867],["Carlisle, PA",40.201,-77.1889],["Breezewood, PA",39.9998,-78.2444],["Somerset, PA",40.0084,-79.0781],["Washington, PA",40.174,-80.2462],["Wheeling, WV",40.064,-80.7209],["Cambridge, OH",40.0312,-81.5885],["Zanesville, OH",39.9403,-82.0132],["Columbus, OH",39.9612,-82.9988],["Springfield, OH",39.9242,-83.8088],["Dayton, OH",39.7589,-84.1916],["Richmond, IN",39.8289,-84.8902],["Indianapolis, IN",39.7684,-86.1581],["Terre Haute, IN",39.4667,-87.4139],["Effingham, IL",39.12,-88.5434],["Vandalia, IL",38.9606,-89.0937],["St. Louis, MO",38.627,-90.1994],["St. Charles, MO",38.7881,-90.4974],["Columbia, MO",38.9517,-92.3341],["Kansas City, MO",39.0997,-94.5786],["Lawrence, KS",38.9717,-95.2353],["Topeka, KS",39.0473,-95.6752],["Junction City, KS",39.0286,-96.8314],["Salina, KS",38.8403,-97.6114],["Russell, KS",38.8953,-98.8598],["Hays, KS",38.8792,-99.3268],["WaKeeney, KS",39.025,-99.8793],["Colby, KS",39.3958,-101.0524],["Goodland, KS",39.3508,-101.7102],["Burlington, CO",39.3061,-102.2694],["Limon, CO",39.2639,-103.6922],["Aurora, CO",39.7294,-104.8319],["Denver, CO",39.7392,-104.9903],["Arvada, CO",39.8028,-105.0875]];
 const ROAD=1.15,$=id=>document.getElementById(id);
@@ -330,7 +334,7 @@ $("addBtn").onclick=()=>{const m=$("stopMsg");let p=parseCoords($("addCoords").v
   if(!p||!name){m.className="msg err";m.textContent="Give a name and pick a town or paste coordinates.";return}
   stops.push({name:name.slice(0,60),lat:p.lat,lon:p.lon});m.className="msg";m.textContent="Added "+name+".";
   $("addName").value="";$("addCoords").value="";$("addFrom").value="";render();saveStops()};
-$("resetBtn").onclick=()=>{stops=DEFAULT_STOPS.map(s=>({...s}));render();saveStops();$("stopMsg").textContent="Back to the original five stops."};
+$("resetBtn").onclick=()=>{stops=DEFAULT_STOPS.map(s=>({...s}));render();saveStops();$("stopMsg").textContent="Back to the original list of stops."};
 
 // Where Am I?: town and state from OpenStreetMap, population and famous people (ranked by number of Wikipedia editions) from Wikidata.
 const WD="https://query.wikidata.org/sparql?format=json&query=";
@@ -680,7 +684,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=D
   if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="weather")weather();else if(v==="events"&&evType)locateForEvent();if(v==="events"||v==="reports"||v==="")sync()});
 
 // Restore this device's last state, then connect the shared store Claude can read.
-const sv=ls.get("trip.stops");if(Array.isArray(sv)&&sv.every(ok))stops=sv;
+const sv=ls.get("trip.stops");if(ls.get("trip.stopsVer")===STOPS_VER&&Array.isArray(sv)&&sv.every(ok))stops=sv;else{ls.set("trip.stops",stops);ls.set("trip.stopsVer",STOPS_VER)}
 const sh=ls.get("trip.here");if(ok(sh))here=sh;
 km=!!ls.get("trip.km");
 render();route();
