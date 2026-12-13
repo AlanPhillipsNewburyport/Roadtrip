@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road trip companion</title>
-<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator, Reports and Where Am I?, which names the current town with its population and two famous people from there. The distance calculator takes your current position and lists estimated road miles to each stop on the route, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
+<meta name="claude:search" content="A phone-friendly road trip companion with a main menu of Enter Events, Distance Calculator, Reports, Where Am I? and Weather, which names the current town with its population and two famous people from there. The distance calculator takes your current position and lists estimated road miles to each stop on the route, styled like a green highway mileage sign. Stops can be edited, reordered and added. Similar to a trip planner or highway distance board.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -103,6 +103,14 @@ html.locked body>:not(.lock){visibility:hidden}
 .dnk b{font-size:19px;line-height:1.2}.dnk a{color:#fff}
 .dnk .dm{grid-row:1/3;grid-column:2;font-weight:800;font-size:clamp(24px,6.5vw,32px);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .dnk .dm small{font-size:14px;font-weight:600;margin-left:3px}
+.wxh,.wr{display:grid;grid-template-columns:minmax(0,1fr) 3.2em 3.2em;gap:2px 10px;align-items:baseline}
+.wxh{font-size:13px;opacity:.85;padding:4px 0}.wxh span:not(:first-child),.wr .t{text-align:right}
+.wr{padding:9px 0;border-top:1px solid #ffffff2a}
+.wr .h{font-weight:800;font-size:18px;line-height:1.2}.wr .pl{display:block;font-weight:400;font-size:14px;opacity:.9}
+.wr .t{font-variant-numeric:tabular-nums;font-size:19px;opacity:.85}.wr .t.then{font-weight:800;font-size:clamp(22px,6vw,28px);opacity:1}
+.wr .c{grid-column:1/-1;font-weight:700;font-size:16px;color:#fff}
+.wr.now .c{opacity:.85}
+.wx.loading{opacity:.55}
 </style>
 </head>
 <body class="home">
@@ -121,6 +129,7 @@ html.locked body>:not(.lock){visibility:hidden}
     <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#reports"><span>Reports<small>Spending totals and every entry</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#weather"><span>Weather<small>Next 7 hours along I-70 West</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
   </nav>
   <p class="muted" id="homeWhere" style="margin-top:16px"></p>
 </section>
@@ -175,6 +184,20 @@ html.locked body>:not(.lock){visibility:hidden}
   </div>
   <div class="msg" id="waiMsg"></div>
   <div class="btns"><button class="homeBtn" id="waiHome">Home</button></div>
+</section>
+
+<section class="view" id="v-weather">
+  <div class="sign wx" id="wx" aria-live="polite">
+    <div class="top"><span id="wxFrom">Finding you…</span><span>°F</span></div>
+    <div class="wxh"><span>Time · where you'll be</span><span>Now</span><span>Then</span></div>
+    <div id="wxRows"></div>
+  </div>
+  <div class="msg" id="wxMsg"></div>
+  <div class="panel">
+    <label for="wxSpeed">Average driving speed, including stops (mph)</label>
+    <div class="inl"><input id="wxSpeed" type="number" inputmode="numeric" min="20" max="85" step="1"><button id="wxGo">Update</button></div>
+  </div>
+  <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
 
 <section class="view" id="v-events">
@@ -593,11 +616,54 @@ addEventListener("online",sync);
 setInterval(()=>{if(!document.hidden&&(location.hash==="#reports"||location.hash==="#events"))sync()},60000);
 showSyncState();sync();
 
+// Weather along I-70 West: project position hour by hour along the route, then ask Open-Meteo for each spot.
+const WMO={0:"Clear Skies",1:"Mostly Clear",2:"Partly Cloudy",3:"Overcast",45:"Fog",48:"Freezing Fog",51:"Light Drizzle",53:"Drizzle",55:"Heavy Drizzle",56:"Freezing Drizzle",57:"Freezing Drizzle",61:"Light Rain",63:"Rain",65:"Heavy Rain",66:"Freezing Rain",67:"Freezing Rain",71:"Light Snow",73:"Snow",75:"Heavy Snow",77:"Snow Grains",80:"Rain Showers",81:"Rain Showers",82:"Heavy Showers",85:"Snow Showers",86:"Heavy Snow",95:"Thunderstorms",96:"Thunderstorms, Hail",99:"Thunderstorms, Hail"};
+const ROUTE=TOWNS.map(t=>({lat:t[1],lon:t[2],name:t[0]}));
+function projectAlong(p,miles){
+  // nearest point on the route polyline, then walk west
+  let best={d:1e9,i:0,f:0};
+  for(let i=0;i<ROUTE.length-1;i++){const a=ROUTE[i],b=ROUTE[i+1];
+    for(let k=0;k<=20;k++){const f=k/20,q={lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f},d=hav(p,q);if(d<best.d)best={d,i,f}}}
+  let i=best.i,f=best.f,left=miles;
+  while(i<ROUTE.length-1){const a=ROUTE[i],b=ROUTE[i+1],seg=hav(a,b),rem=seg*(1-f);
+    if(left<=rem){const g=f+left/seg;return {lat:a.lat+(b.lat-a.lat)*g,lon:a.lon+(b.lon-a.lon)*g}}
+    left-=rem;i++;f=0}
+  return {...ROUTE[ROUTE.length-1],end:true};
+}
+let wxBusy=false;
+async function weather(){
+  if(wxBusy)return;wxBusy=true;
+  const m=$("wxMsg");m.className="msg";m.textContent="";$("wx").classList.add("loading");
+  let p=null;try{p=await gpsNow();setHere(p,null,"gps")}catch(e){if(here){p=here;m.textContent="Couldn't get a fresh GPS fix. Using your last location from "+when(here.at)+"."}}
+  if(!p){$("wx").classList.remove("loading");$("wxFrom").textContent="Location needed";m.className="msg err";m.textContent="Allow location for this site, or set your location in Distance Calculator.";wxBusy=false;return}
+  const mph=+(ls.get("trip.mph")||60);
+  const pts=[{lat:p.lat,lon:p.lon}];for(let h=1;h<=7;h++)pts.push(projectAlong(p,h*mph/1.05));
+  $("wxFrom").textContent="From "+(here&&here.label||"your location")+" at "+mph+" mph";
+  try{
+    const ac=new AbortController();setTimeout(()=>ac.abort(),15000);
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pts.map(x=>x.lat.toFixed(4)).join(",")}&longitude=${pts.map(x=>x.lon.toFixed(4)).join(",")}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&temperature_unit=fahrenheit&timezone=GMT&timeformat=unixtime&forecast_hours=10`,{signal:ac.signal});
+    if(!r.ok)throw new Error("wx");
+    let j=await r.json();if(!Array.isArray(j))j=[j];
+    const now=Date.now()/1000;
+    const names=await Promise.all(pts.map((x,h)=>h===0?Promise.resolve(here&&here.label||"Here"):Promise.resolve(nearestTown(x)||"On the road")));
+    $("wxRows").innerHTML=pts.map((x,h)=>{
+      const d=j[h],cur=d.current,t=now+h*3600;
+      let k=0,bd=1e12;d.hourly.time.forEach((tt,ii)=>{const dd=Math.abs(tt-t);if(dd<bd){bd=dd;k=ii}});
+      const then=h===0?cur.temperature_2m:d.hourly.temperature_2m[k],code=h===0?cur.weather_code:d.hourly.weather_code[k];
+      const tm=h===0?"Now":new Date(t*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+      return `<div class="wr${h?"":" now"}"><span class="h">${tm}<span class="pl">${esc(names[h])}${x.end?" (end of route)":""}</span></span><span class="t">${Math.round(cur.temperature_2m)}°</span><span class="t then">${Math.round(then)}°</span><span class="c">${esc(WMO[code]||"Unknown")}</span></div>`;
+    }).join("");
+  }catch(e){m.className="msg err";m.textContent="Couldn't get the forecast right now. Check your signal and tap Update."}
+  $("wx").classList.remove("loading");wxBusy=false;
+}
+$("wxSpeed").value=ls.get("trip.mph")||60;
+$("wxGo").onclick=()=>{const v=Math.round(+$("wxSpeed").value);if(v>=20&&v<=85)ls.set("trip.mph",v);else $("wxSpeed").value=ls.get("trip.mph")||60;weather()};
+
 // Views
-const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?"};
+const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?",weather:"Weather on I-70 West"};
 function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
-  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="reports"){editId=null;renderReports()}if(v==="reports"||v==="events")sync()}
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="weather")weather();if(v==="reports"){editId=null;renderReports()}if(v==="reports"||v==="events")sync()}
 async function autoLocate(){
   if(!navigator.geolocation)return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
@@ -607,7 +673,7 @@ addEventListener("hashchange",route);
 let hiddenAt=0;
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();return}
   if(Date.now()-hiddenAt<3000)return;const v=location.hash.slice(1);
-  if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="events"&&evType)locateForEvent();if(v==="events"||v==="reports"||v==="")sync()});
+  if(v==="distance")autoLocate();else if(v==="whereami")whereAmI();else if(v==="weather")weather();else if(v==="events"&&evType)locateForEvent();if(v==="events"||v==="reports"||v==="")sync()});
 
 // Restore this device's last state, then connect the shared store Claude can read.
 const sv=ls.get("trip.stops");if(Array.isArray(sv)&&sv.every(ok))stops=sv;
