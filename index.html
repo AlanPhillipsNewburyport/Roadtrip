@@ -47,7 +47,7 @@ body:not(.home) .back{display:inline-block}
 button,.btn{font:600 16px Overpass,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--sign);background:var(--sign);color:#fff;cursor:pointer}
 button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 button.sm{min-height:40px;padding:0 10px;font-size:14px}
-button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 select,input{font:16px Overpass,sans-serif;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .inl{display:flex;gap:8px}.inl>input,.inl>select{flex:1}
@@ -111,6 +111,8 @@ html.locked body>:not(.lock){visibility:hidden}
 .wr .c{grid-column:1/-1;font-weight:700;font-size:16px;color:#fff}
 .wr.now .c{opacity:.85}
 .wx.loading{opacity:.55}
+textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.memo{font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body class="home">
@@ -125,7 +127,7 @@ html.locked body>:not(.lock){visibility:hidden}
 
 <section class="view on" id="v-home">
   <nav class="menu">
-    <a class="tile" href="#events"><span>Enter Events<small>Gas, snacks, meals, hotel and mileage</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#events"><span>Enter Events<small>Gas, snacks, meals, hotel, mileage and memos</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#distance"><span>Distance Calculator<small>How far to each stop from here</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#reports"><span>Reports<small>Spending totals and every entry</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
@@ -204,7 +206,7 @@ html.locked body>:not(.lock){visibility:hidden}
   <div class="panel" style="margin-top:0">
     <h2>What are you logging?</h2>
     <div class="cats" id="cats">
-      <button class="ghost" data-t="gas">Gas</button><button class="ghost" data-t="snacks">Snacks</button><button class="ghost" data-t="meals">Meals</button><button class="ghost" data-t="hotel">Hotel</button><button class="ghost" data-t="mileage">Mileage</button>
+      <button class="ghost" data-t="gas">Gas</button><button class="ghost" data-t="snacks">Snacks</button><button class="ghost" data-t="meals">Meals</button><button class="ghost" data-t="hotel">Hotel</button><button class="ghost" data-t="mileage">Mileage</button><button class="ghost" data-t="memo">Memo</button>
     </div>
   </div>
   <form class="panel ef" id="ef" hidden novalidate>
@@ -404,7 +406,8 @@ const EV={gas:{t:"Gas",f:[["gallons","Gallons","0.001"],["dollars","Dollars","0.
  snacks:{t:"Snacks",f:[["dollars","Dollars","0.01"]]},
  meals:{t:"Meals",f:[["dollars","Dollars","0.01"]]},
  hotel:{t:"Hotel",f:[["dollars","Dollars","0.01"],["name","Hotel name","text"]]},
- mileage:{t:"Mileage",f:[["odometer","Current mileage (odometer)","1"]]}};
+ mileage:{t:"Mileage",f:[["odometer","Current mileage (odometer)","1"]]},
+ memo:{t:"Memo",f:[["note","Memo","memo"]]}};
 let events=(ls.get("trip.events")||[]).filter(e=>e&&EV[e.type]);
 let evType=null,evLoc=null;
 const money=n=>"$"+(+n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -431,7 +434,7 @@ function openEv(t){
   for(const b of $("cats").children)b.setAttribute("aria-pressed",b.dataset.t===t);
   $("efTitle").textContent=c.t;$("efMsg").textContent="";$("efMsg").className="msg";
   $("efStamp").textContent=stampTxt(Date.now())+" · finding your location…";
-  $("efFields").innerHTML=c.f.map(([k,l,st])=>`<label for="ev_${k}">${l}</label><input id="ev_${k}" ${st==="text"?'type="text" maxlength="80" autocomplete="off"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("");
+  $("efFields").innerHTML=c.f.map(([k,l,st])=>st==="memo"?`<label for="ev_${k}">${l}</label><textarea id="ev_${k}" rows="6" maxlength="2000"></textarea>`:`<label for="ev_${k}">${l}</label><input id="ev_${k}" ${st==="text"?'type="text" maxlength="80" autocomplete="off"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("");
   $("ef").hidden=false;$("ef").scrollIntoView({behavior:"smooth",block:"start"});
   setTimeout(()=>{const i=$("efFields").querySelector("input");if(i)i.focus()},300);
   locateForEvent();
@@ -443,7 +446,7 @@ $("ef").onsubmit=async e=>{
   e.preventDefault();if(!evType)return;
   const c=EV[evType],m=$("efMsg"),vals={};
   for(const [k,l,st] of c.f){const v=$("ev_"+k).value.trim();
-    if(st==="text"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}vals[k]=v.slice(0,80)}
+    if(st==="text"||st==="memo"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}vals[k]=v.slice(0,st==="memo"?2000:80)}
     else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}vals[k]=n}}
   const entry={id:"e"+Date.now()+Math.random().toString(36).slice(2,6),type:evType,at:Date.now(),u:Date.now(),...vals,place:"Locating…"};
   $("efSave").disabled=true;m.className="msg";m.textContent="Saving…";
@@ -460,6 +463,7 @@ function flash(t){let f=$("evFlash");if(!f){f=document.createElement("p");f.id="
 function evLine(e){
   if(e.type==="gas")return `Gas · ${(+e.gallons).toLocaleString()} gal · ${money(e.dollars)}`;
   if(e.type==="hotel")return `Hotel · ${esc(e.name)} · ${money(e.dollars)}`;
+  if(e.type==="memo")return `Memo · <span class="memo">${esc(e.note)}</span>`;
   if(e.type==="mileage")return `Mileage · ${Math.round(e.odometer).toLocaleString()}`;
   return `${EV[e.type].t} · ${money(e.dollars)}`;
 }
@@ -487,7 +491,7 @@ function renderReports(){
 function editForm(e){
   const c=EV[e.type];
   return `<li class="ed"><form class="edf" data-id="${esc(e.id)}" novalidate><b>Edit ${c.t}</b>`+
-    c.f.map(([k,l,st])=>`<label for="ed_${k}">${l}</label><input id="ed_${k}" name="${k}" value="${esc(e[k]??"")}" ${st==="text"?'type="text" maxlength="80"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("")+
+    c.f.map(([k,l,st])=>st==="memo"?`<label for="ed_${k}">${l}</label><textarea id="ed_${k}" name="${k}" rows="6" maxlength="2000">${esc(e[k]??"")}</textarea>`:`<label for="ed_${k}">${l}</label><input id="ed_${k}" name="${k}" value="${esc(e[k]??"")}" ${st==="text"?'type="text" maxlength="80"':`type="number" inputmode="decimal" min="0" step="${st}"`}>`).join("")+
     `<label for="ed_at">Date and time</label><input id="ed_at" name="at" type="datetime-local" value="${toLocalInput(e.at)}">`+
     `<label for="ed_place">Location</label><input id="ed_place" name="place" type="text" maxlength="80" value="${esc(e.place||"")}">`+
     `<div class="btns"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button><button type="button" class="ghost" data-rm="1">Delete</button></div><div class="msg" id="edMsg"></div></form></li>`;
@@ -502,7 +506,7 @@ $("repLog").addEventListener("submit",ev=>{
   ev.preventDefault();const f=ev.target,e=events.find(v=>v.id===f.dataset.id);if(!e)return;
   const c=EV[e.type],m=f.querySelector(".msg"),upd={};
   for(const [k,l,st] of c.f){const v=f.elements[k].value.trim();
-    if(st==="text"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}upd[k]=v.slice(0,80)}
+    if(st==="text"||st==="memo"){if(!v){m.className="msg err";m.textContent="Enter the "+l.toLowerCase()+".";return}upd[k]=v.slice(0,st==="memo"?2000:80)}
     else{const n=parseFloat(v);if(!(n>0)){m.className="msg err";m.textContent="Enter a number for "+l.toLowerCase()+".";return}upd[k]=n}}
   const t=new Date(f.elements.at.value).getTime();if(isFinite(t))upd.at=t;
   upd.place=f.elements.place.value.trim().slice(0,80);
