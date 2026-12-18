@@ -518,8 +518,11 @@ function renderReports(){
   const sum=t=>events.filter(e=>e.type===t).reduce((a,e)=>a+(+e.dollars||0),0);
   const T={gas:sum("gas"),hotel:sum("hotel"),snacks:sum("snacks"),meals:sum("meals")};
   const all=T.gas+T.hotel+T.snacks+T.meals;
+  const odo=events.filter(e=>e.type==="mileage"&&+e.odometer>0).sort((x,y)=>x.at-y.at);
+  const milesTxt=odo.length>=2?Math.round(odo[odo.length-1].odometer-odo[0].odometer).toLocaleString()+" mi":"–";
+  const milesNote=odo.length>=2?"":" (needs two Mileage entries)";
   const gal=events.filter(e=>e.type==="gas").reduce((a,e)=>a+(+e.gallons||0),0);
-  $("totals").innerHTML=`<div><span>Gas${gal?" · "+gal.toLocaleString(undefined,{maximumFractionDigits:1})+" gal":""}</span><b>${money(T.gas)}</b></div><div><span>Hotels</span><b>${money(T.hotel)}</b></div><div><span>Snacks</span><b>${money(T.snacks)}</b></div><div><span>Meals</span><b>${money(T.meals)}</b></div><div class="all"><span>Total spent</span><b>${money(all)}</b></div>`;
+  $("totals").innerHTML=`<div><span>Gas${gal?" · "+gal.toLocaleString(undefined,{maximumFractionDigits:1})+" gal":""}</span><b>${money(T.gas)}</b></div><div><span>Hotels</span><b>${money(T.hotel)}</b></div><div><span>Snacks</span><b>${money(T.snacks)}</b></div><div><span>Meals</span><b>${money(T.meals)}</b></div><div class="all"><span>Total spent</span><b>${money(all)}</b></div><div class="all"><span>Total miles traveled${milesNote}</span><b>${milesTxt}</b></div>`;
   const list=[...events].sort((a,b)=>b.at-a.at);
   $("repLog").innerHTML=list.length?list.map(e=>e.id===editId?editForm(e):`<li><b>${evLine(e)}</b><small>${esc(stampTxt(e.at))} · ${esc(e.place||"")}</small><button class="ghost sm" data-edit="${esc(e.id)}">Edit</button></li>`).join(""):'<li><small>No entries yet. Add them in Enter Events.</small></li>';
 }
