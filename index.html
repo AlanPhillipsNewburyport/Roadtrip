@@ -114,6 +114,20 @@ html.locked body>:not(.lock){visibility:hidden}
 textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
 .memo{font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
 .wai .ind{font-weight:800;font-size:clamp(20px,5.5vw,26px);line-height:1.2;margin:0 0 14px}
+.vsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px;margin-bottom:12px}
+.vsum div{background:var(--sign);color:#fff;border-radius:10px;padding:10px 12px}
+.vsum span{display:block;font-size:13px;opacity:.9}.vsum b{font-size:clamp(20px,5.5vw,26px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vmap{height:min(62vh,460px);border-radius:12px;border:3px solid var(--sign);overflow:hidden;background:var(--card)}
+.vmap .ph{padding:40px 16px}
+.vkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin:8px 2px 0}
+.vkey i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+.vkey i.me{background:#1f6fff}
+.legs{list-style:none;margin:0;padding:0}
+.legs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.legs li b{font-size:16px}.legs li span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.legs li small{grid-column:1/-1;color:var(--mut);font-size:13px}
+.legs li.done{opacity:.5}
+.legs .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.legs .bar i{display:block;height:100%;background:var(--sign)}
 </style>
 </head>
 <body class="home">
@@ -133,6 +147,7 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
     <a class="tile" href="#reports"><span>Reports<small>Spending totals and every entry</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#whereami"><span>Where Am I?<small>Town, population and famous locals</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
     <a class="tile" href="#weather"><span>Weather<small>Next 7 hours along I-70 West</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
+    <a class="tile" href="#visual"><span>Visual<small>Map, hotels and timing of the trip</small></span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></a>
   </nav>
   <p class="muted" id="homeWhere" style="margin-top:16px"></p>
 </section>
@@ -189,6 +204,16 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
   </div>
   <div class="msg" id="waiMsg"></div>
   <div class="btns"><button class="homeBtn" id="waiHome">Home</button></div>
+</section>
+
+<section class="view" id="v-visual">
+  <div class="vsum" id="vSum"></div>
+  <div class="vmap" id="vMap" role="img" aria-label="Map of the route"></div>
+  <div class="vkey"><span><i style="background:#006b45"></i>Stop</span><span><i style="background:#c8102e"></i>Hotel stay</span><span><i style="background:#f0a500"></i>Gas</span><span><i class="me"></i>You</span></div>
+  <div class="panel"><h2>Hotel stays</h2><ul class="log" id="vHotels"></ul></div>
+  <div class="panel"><h2>Drive legs</h2><p class="muted" id="vLegNote"></p><ul class="legs" id="vLegs"></ul></div>
+  <div class="panel"><h2>Day by day</h2><ul class="log" id="vDays"></ul></div>
+  <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
 
 <section class="view" id="v-weather">
@@ -703,11 +728,72 @@ async function weather(){
 $("wxSpeed").value=ls.get("trip.mph")||60;
 $("wxGo").onclick=()=>{const v=Math.round(+$("wxSpeed").value);if(v>=20&&v<=85)ls.set("trip.mph",v);else $("wxSpeed").value=ls.get("trip.mph")||60;weather()};
 
+// Visual: map (Leaflet + OpenStreetMap), hotel stays and gas from logged events, drive legs and day-by-day timing.
+let vMap=null,vLayer=null,leafletP=null;
+function loadLeaflet(){
+  if(window.L)return Promise.resolve();
+  if(leafletP)return leafletP;
+  leafletP=new Promise((res,rej)=>{
+    const c=document.createElement("link");c.rel="stylesheet";c.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(c);
+    const sc=document.createElement("script");sc.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";sc.onload=res;sc.onerror=()=>{leafletP=null;rej()};document.head.appendChild(sc)});
+  return leafletP;
+}
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const dayName=k=>{const [y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})};
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+" h "+pad(m%60)+" m"};
+async function visual(){
+  const mph=+(ls.get("trip.mph")||60);
+  const START={name:"Newburyport, MA",lat:42.8126,lon:-70.8773};
+  const all=[START,...stops];
+  const hotels=events.filter(e=>e.type==="hotel").sort((a,b)=>a.at-b.at);
+  const gas=events.filter(e=>e.type==="gas");
+  const odo=events.filter(e=>e.type==="mileage"&&+e.odometer>0).sort((a,b)=>a.at-b.at);
+  const spent=events.reduce((a,e)=>a+(+e.dollars||0),0);
+  const first=events.length?Math.min(...events.map(e=>e.at)):null;
+  const days=first?Math.floor((Date.now()-new Date(new Date(first).setHours(0,0,0,0)))/864e5)+1:0;
+  const plan=all.slice(1).reduce((a,s,i)=>a+hav(all[i],s)*ROAD,0);
+  // progress: legs done = stops behind you
+  let nextI=0;
+  if(here){const last=stops[stops.length-1],my=hav(here,last);nextI=stops.findIndex(s=>hav(s,last)<my-1);if(nextI<0)nextI=stops.length-1}
+  const traveled=odo.length>=2?odo[odo.length-1].odometer-odo[0].odometer:null;
+  $("vSum").innerHTML=[["Planned route",Math.round(plan).toLocaleString()+" mi"],["Driving time",hm(plan/mph)],["Traveled",traveled!=null?Math.round(traveled).toLocaleString()+" mi":"–"],["Day of trip",days?String(days):"–"],["Hotel nights",String(hotels.length)],["Spent",money(spent)]]
+    .map(([l,v])=>`<div><span>${l}</span><b>${esc(v)}</b></div>`).join("");
+  // hotels
+  $("vHotels").innerHTML=hotels.length?hotels.map((h,i)=>`<li><b>Night ${i+1} · ${esc(h.name)}</b><small>${esc(dayName(dayKey(h.at)))} · ${esc(h.place||"")} · ${money(h.dollars)}</small></li>`).join(""):'<li><small>No hotel stays logged yet. Add them in Enter Events and they appear here and on the map.</small></li>';
+  // legs
+  $("vLegNote").textContent=`Estimated road miles and time at ${mph} mph (change the speed on the Weather screen).`;
+  let cum=0;
+  $("vLegs").innerHTML=all.slice(1).map((s,i)=>{const a=all[i],mi=hav(a,s)*ROAD;cum+=mi;const done=here&&i<nextI;
+    const part=here&&i===nextI?Math.max(0,Math.min(1,1-hav(here,s)*ROAD/mi)):done?1:0;
+    return `<li class="${done?"done":""}"><b>${esc(a.name.split(",")[0])} → ${esc(s.name)}</b><span>${Math.round(mi).toLocaleString()} mi</span><small>${hm(mi/mph)} · ${Math.round(cum).toLocaleString()} mi from Newburyport${here&&i===nextI?" · you're on this leg":""}</small><div class="bar"><i style="width:${Math.round(part*100)}%"></i></div></li>`}).join("");
+  // day by day
+  const byDay=new Map();for(const e of [...events].sort((a,b)=>a.at-b.at)){const k=dayKey(e.at);if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
+  $("vDays").innerHTML=byDay.size?[...byDay.entries()].map(([k,es])=>{
+    const sp=es.reduce((a,e)=>a+(+e.dollars||0),0),od=es.filter(e=>e.type==="mileage").map(e=>+e.odometer);
+    const towns=[...new Set(es.map(e=>(e.place||"").trim()).filter(x=>x&&!/unavailable|Locating/.test(x)))];
+    const h=es.find(e=>e.type==="hotel");
+    return `<li><b>${esc(dayName(k))}</b><small>${towns.length?esc(towns[0])+(towns.length>1?" to "+esc(towns[towns.length-1]):""):""}${od.length>=2?" · "+Math.round(Math.max(...od)-Math.min(...od)).toLocaleString()+" mi":""} · ${money(sp)} spent${h?" · night at "+esc(h.name):""}</small></li>`}).join(""):'<li><small>Your days fill in here as you log events.</small></li>';
+  // map
+  try{await loadLeaflet()}catch(e){$("vMap").innerHTML='<div class="ph muted">The map couldn\'t load. Check your signal and reopen Visual.</div>';return}
+  if(!vMap){$("vMap").innerHTML="";vMap=L.map("vMap",{scrollWheelZoom:false});
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(vMap)}
+  if(vLayer)vLayer.remove();vLayer=L.layerGroup().addTo(vMap);
+  const dot=(p,color,r,tip)=>L.circleMarker([p.lat,p.lon],{radius:r,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip(tip).addTo(vLayer);
+  L.polyline(ROUTE.map(t=>[t.lat,t.lon]),{color:"#006b45",weight:5,opacity:.75}).addTo(vLayer);
+  if(here){const behind=[];let best=0,bd=1e9;ROUTE.forEach((t,i)=>{const d=hav(here,t);if(d<bd){bd=d;best=i}});
+    L.polyline(ROUTE.slice(0,best+1).map(t=>[t.lat,t.lon]).concat([[here.lat,here.lon]]),{color:"#13201a",weight:5,opacity:.55,dashArray:"2 8"}).addTo(vLayer)}
+  all.forEach((s,i)=>dot(s,"#006b45",i===0||i===all.length-1?9:7,esc(s.name)));
+  gas.filter(e=>isFinite(e.lat)).forEach(e=>dot(e,"#f0a500",6,`Gas · ${esc(e.place||"")} · ${money(e.dollars)}`));
+  hotels.filter(e=>isFinite(e.lat)).forEach((e,i)=>dot(e,"#c8102e",9,`Night ${i+1} · ${esc(e.name)} · ${esc(dayName(dayKey(e.at)))}`));
+  if(here)dot(here,"#1f6fff",10,"You · "+esc(here.label||""));
+  setTimeout(()=>{vMap.invalidateSize();vMap.fitBounds(L.latLngBounds(all.map(s=>[s.lat,s.lon])).pad(0.06))},60);
+}
+
 // Views
-const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?",weather:"Weather on I-70 West"};
+const views={events:"Enter Events",distance:"Distance Calculator",reports:"Reports",whereami:"Where Am I?",weather:"Weather on I-70 West",visual:"Trip visual"};
 function route(){if(location.hash.slice(1)!=="events")closeEv();const h=location.hash.slice(1),v=views[h]?h:"home";
   for(const s of document.querySelectorAll(".view"))s.classList.toggle("on",s.id==="v-"+v);
-  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="weather")weather();if(v==="reports"){editId=null;renderReports()}if(v==="reports"||v==="events")sync()}
+  document.body.classList.toggle("home",v==="home");$("title").textContent=views[v]||"Road trip companion";window.scrollTo(0,0);if(v==="distance")autoLocate();if(v==="whereami")whereAmI();if(v==="weather")weather();if(v==="visual"){visual();sync()}if(v==="reports"){editId=null;renderReports()}if(v==="reports"||v==="events")sync()}
 async function autoLocate(){
   if(!navigator.geolocation)return;
   try{if(navigator.permissions){const st=await navigator.permissions.query({name:"geolocation"});if(st.state==="denied")return}}catch(e){}
