@@ -122,6 +122,10 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
 .vkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin:8px 2px 0}
 .vkey i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
 .vkey i.me{background:#1f6fff}
+.vkey i.ln{width:22px;height:5px;border-radius:3px;border:0;box-shadow:none;vertical-align:3px}
+.vkey i.dash{background:repeating-linear-gradient(90deg,#7a857f 0 5px,transparent 5px 9px)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-2px}
+.i70{background:none;border:0}
 .legs{list-style:none;margin:0;padding:0}
 .legs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .legs li b{font-size:16px}.legs li span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
@@ -209,10 +213,10 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
 <section class="view" id="v-visual">
   <div class="vsum" id="vSum"></div>
   <div class="vmap" id="vMap" role="img" aria-label="Map of the route"></div>
-  <div class="vkey"><span><i style="background:#006b45"></i>Stop</span><span><i style="background:#c8102e"></i>Hotel stay</span><span><i style="background:#f0a500"></i>Gas</span><span><i class="me"></i>You</span></div>
+  <div class="vkey"><span><i class="ln" style="background:#1d4fa0"></i>I-70</span><span><i class="ln dash"></i>Route still ahead</span><span><i style="background:#fff;box-shadow:0 0 0 2px #13201a"></i>Stop</span><span><i style="background:#13201a"></i>Hotel</span><span><i class="me"></i>You</span><span>Each colored stretch is one day, hotel to hotel</span></div>
   <div class="panel"><h2>Hotel stays</h2><ul class="log" id="vHotels"></ul></div>
   <div class="panel"><h2>Drive legs</h2><p class="muted" id="vLegNote"></p><ul class="legs" id="vLegs"></ul></div>
-  <div class="panel"><h2>Day by day</h2><ul class="log" id="vDays"></ul></div>
+  <div class="panel"><h2>Days, hotel to hotel</h2><ul class="log" id="vDays"></ul></div>
   <div class="btns"><button class="homeBtn">Home</button></div>
 </section>
 
@@ -741,11 +745,22 @@ function loadLeaflet(){
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
 const dayName=k=>{const [y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"})};
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+" h "+pad(m%60)+" m"};
+const I70=[[39.304,-76.733],[39.414,-77.41],[39.642,-77.72],[39.698,-78.18],[39.999,-78.244],[40.219,-79.61],[40.174,-80.246],[40.064,-80.721],[40.031,-81.589],[39.94,-82.013],[39.961,-82.999],[39.924,-83.809],[39.85,-84.2],[39.829,-84.89],[39.768,-86.158],[39.467,-87.414],[39.12,-88.543],[38.961,-89.094],[38.627,-90.199],[38.788,-90.497],[38.811,-90.853],[38.952,-92.334],[38.974,-92.743],[39.1,-94.579],[38.972,-95.235],[39.047,-95.675],[39.029,-96.831],[38.84,-97.611],[38.895,-98.86],[38.879,-99.327],[39.025,-99.879],[39.396,-101.052],[39.351,-101.71],[39.306,-102.269],[39.264,-103.692],[39.739,-104.99],[39.743,-105.514],[39.64,-106.374],[39.551,-107.325],[39.064,-108.55],[38.995,-110.16],[38.6,-112.585]];
+const shortPlace=t=>String(t||"").replace(/^near /,"").split(",")[0]||"Start";
+function routePos(p){let best={d:1e9,i:0,f:0};
+  for(let i=0;i<ROUTE.length-1;i++){const a=ROUTE[i],b=ROUTE[i+1];for(let k=0;k<=20;k++){const f=k/20,d=hav(p,{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f});if(d<best.d)best={d,i,f}}}
+  return best.i+best.f}
+function routePath(a,b){
+  const ra=routePos(a),rb=routePos(b),path=[[a.lat,a.lon]];
+  if(rb>ra)for(let i=Math.floor(ra)+1;i<=Math.floor(rb);i++)path.push([ROUTE[i].lat,ROUTE[i].lon]);
+  path.push([b.lat,b.lon]);return path}
+const pathLen=p=>p.slice(1).reduce((x,q,i)=>x+hav({lat:p[i][0],lon:p[i][1]},{lat:q[0],lon:q[1]}),0);
 async function visual(){
   const mph=+(ls.get("trip.mph")||60);
   const START={name:"Newburyport, MA",lat:42.8126,lon:-70.8773};
   const all=[START,...stops];
-  const hotels=events.filter(e=>e.type==="hotel").sort((a,b)=>a.at-b.at);
+  const allHotels=events.filter(e=>e.type==="hotel").sort((a,b)=>a.at-b.at);
+  const hotels=events.filter(e=>e.type==="hotel"&&isFinite(e.lat)&&isFinite(e.lon)).sort((a,b)=>a.at-b.at);
   const gas=events.filter(e=>e.type==="gas");
   const odo=events.filter(e=>e.type==="mileage"&&+e.odometer>0).sort((a,b)=>a.at-b.at);
   const spent=events.reduce((a,e)=>a+(+e.dollars||0),0);
@@ -756,37 +771,51 @@ async function visual(){
   let nextI=0;
   if(here){const last=stops[stops.length-1],my=hav(here,last);nextI=stops.findIndex(s=>hav(s,last)<my-1);if(nextI<0)nextI=stops.length-1}
   const traveled=odo.length>=2?odo[odo.length-1].odometer-odo[0].odometer:null;
-  $("vSum").innerHTML=[["Planned route",Math.round(plan).toLocaleString()+" mi"],["Driving time",hm(plan/mph)],["Traveled",traveled!=null?Math.round(traveled).toLocaleString()+" mi":"–"],["Day of trip",days?String(days):"–"],["Hotel nights",String(hotels.length)],["Spent",money(spent)]]
+  $("vSum").innerHTML=[["Planned route",Math.round(plan).toLocaleString()+" mi"],["Driving time",hm(plan/mph)],["Traveled",traveled!=null?Math.round(traveled).toLocaleString()+" mi":"–"],["Day of trip",days?String(days):"–"],["Hotel nights",String(allHotels.length)],["Spent",money(spent)]]
     .map(([l,v])=>`<div><span>${l}</span><b>${esc(v)}</b></div>`).join("");
   // hotels
-  $("vHotels").innerHTML=hotels.length?hotels.map((h,i)=>`<li><b>Night ${i+1} · ${esc(h.name)}</b><small>${esc(dayName(dayKey(h.at)))} · ${esc(h.place||"")} · ${money(h.dollars)}</small></li>`).join(""):'<li><small>No hotel stays logged yet. Add them in Enter Events and they appear here and on the map.</small></li>';
+  $("vHotels").innerHTML=allHotels.length?allHotels.map((h,i)=>`<li><b>Night ${i+1} · ${esc(h.name)}</b><small>${esc(dayName(dayKey(h.at)))} · ${esc(h.place||"")} · ${money(h.dollars)}</small></li>`).join(""):'<li><small>No hotel stays logged yet. Add them in Enter Events and they appear here and on the map.</small></li>';
   // legs
   $("vLegNote").textContent=`Estimated road miles and time at ${mph} mph (change the speed on the Weather screen).`;
   let cum=0;
   $("vLegs").innerHTML=all.slice(1).map((s,i)=>{const a=all[i],mi=hav(a,s)*ROAD;cum+=mi;const done=here&&i<nextI;
     const part=here&&i===nextI?Math.max(0,Math.min(1,1-hav(here,s)*ROAD/mi)):done?1:0;
     return `<li class="${done?"done":""}"><b>${esc(a.name.split(",")[0])} → ${esc(s.name)}</b><span>${Math.round(mi).toLocaleString()} mi</span><small>${hm(mi/mph)} · ${Math.round(cum).toLocaleString()} mi from Newburyport${here&&i===nextI?" · you're on this leg":""}</small><div class="bar"><i style="width:${Math.round(part*100)}%"></i></div></li>`}).join("");
-  // day by day
-  const byDay=new Map();for(const e of [...events].sort((a,b)=>a.at-b.at)){const k=dayKey(e.at);if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(e)}
-  $("vDays").innerHTML=byDay.size?[...byDay.entries()].map(([k,es])=>{
-    const sp=es.reduce((a,e)=>a+(+e.dollars||0),0),od=es.filter(e=>e.type==="mileage").map(e=>+e.odometer);
-    const towns=[...new Set(es.map(e=>(e.place||"").trim()).filter(x=>x&&!/unavailable|Locating/.test(x)))];
-    const h=es.find(e=>e.type==="hotel");
-    return `<li><b>${esc(dayName(k))}</b><small>${towns.length?esc(towns[0])+(towns.length>1?" to "+esc(towns[towns.length-1]):""):""}${od.length>=2?" · "+Math.round(Math.max(...od)-Math.min(...od)).toLocaleString()+" mi":""} · ${money(sp)} spent${h?" · night at "+esc(h.name):""}</small></li>`}).join(""):'<li><small>Your days fill in here as you log events.</small></li>';
+  // segments: each Hotel entry ends a day
+  const SEG_C=["#c8102e","#1f6fff","#e08a00","#7b3fbf","#009e8f","#e4572e","#2e7d32","#d81b60","#5d4037","#0077b6"];
+  const pts=events.filter(e=>isFinite(e.lat)&&isFinite(e.lon)).sort((a,b)=>a.at-b.at);
+  const segs=[];let segStart={...START,at:first||Date.now(),place:START.name};
+  for(const h of hotels){segs.push({from:segStart,to:h,hotel:h});segStart={...h,place:h.place||h.name}}
+  if(here&&(!hotels.length||here.at>hotels[hotels.length-1].at))segs.push({from:segStart,to:{lat:here.lat,lon:here.lon,at:here.at,place:here.label},open:true});
+  for(const [i,g] of segs.entries()){
+    g.color=SEG_C[i%SEG_C.length];
+    const inside=pts.filter(e=>e.at>g.from.at&&e.at<=g.to.at);
+    g.spent=events.filter(e=>e.at>(i?g.from.at:0)&&e.at<=g.to.at).reduce((x,e)=>x+(+e.dollars||0),0);
+    const odAt=t=>{const o=odo.filter(e=>e.at<=t);return o.length?+o[o.length-1].odometer:null};
+    const o1=i?odAt(g.from.at):(odo[0]?+odo[0].odometer:null),o2=odAt(g.to.at);
+    g.path=routePath(g.from,g.to);
+    g.miles=o1!=null&&o2!=null&&o2>o1?{n:o2-o1,exact:true}:{n:pathLen(g.path)*1.05,exact:false};
+    g.n=inside.length;
+  }
+  $("vDays").innerHTML=segs.length?segs.map((g,i)=>`<li><b><span class="sw" style="background:${g.color}"></span>Day ${i+1}${g.open?" (today, so far)":""}: ${esc(shortPlace(g.from.place))} to ${esc(g.hotel?g.hotel.name:shortPlace(g.to.place))}</b><small>${esc(dayName(dayKey(g.from.at)))}${g.hotel?" · "+esc(g.hotel.place||""):""} · ${g.miles.exact?"":"≈ "}${Math.round(g.miles.n).toLocaleString()} mi · ${money(g.spent)} spent</small></li>`).join(""):'<li><small>Set your location or log a Hotel entry, and each day of the trip appears here in its own color.</small></li>';
   // map
   try{await loadLeaflet()}catch(e){$("vMap").innerHTML='<div class="ph muted">The map couldn\'t load. Check your signal and reopen Visual.</div>';return}
   if(!vMap){$("vMap").innerHTML="";vMap=L.map("vMap",{scrollWheelZoom:false});
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(vMap)}
   if(vLayer)vLayer.remove();vLayer=L.layerGroup().addTo(vMap);
   const dot=(p,color,r,tip)=>L.circleMarker([p.lat,p.lon],{radius:r,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip(tip).addTo(vLayer);
-  L.polyline(ROUTE.map(t=>[t.lat,t.lon]),{color:"#006b45",weight:5,opacity:.75}).addTo(vLayer);
-  if(here){const behind=[];let best=0,bd=1e9;ROUTE.forEach((t,i)=>{const d=hav(here,t);if(d<bd){bd=d;best=i}});
-    L.polyline(ROUTE.slice(0,best+1).map(t=>[t.lat,t.lon]).concat([[here.lat,here.lon]]),{color:"#13201a",weight:5,opacity:.55,dashArray:"2 8"}).addTo(vLayer)}
-  all.forEach((s,i)=>dot(s,"#006b45",i===0||i===all.length-1?9:7,esc(s.name)));
-  gas.filter(e=>isFinite(e.lat)).forEach(e=>dot(e,"#f0a500",6,`Gas · ${esc(e.place||"")} · ${money(e.dollars)}`));
-  hotels.filter(e=>isFinite(e.lat)).forEach((e,i)=>dot(e,"#c8102e",9,`Night ${i+1} · ${esc(e.name)} · ${esc(dayName(dayKey(e.at)))}`));
+  // I-70 underneath, then the route still ahead, then each day's segment
+  L.polyline(I70,{color:"#fff",weight:11,opacity:.9}).addTo(vLayer);
+  L.polyline(I70,{color:"#1d4fa0",weight:7,opacity:.85}).bindTooltip("Interstate 70").addTo(vLayer);
+  const shield=L.divIcon({className:"i70",iconSize:[28,30],iconAnchor:[14,15],html:'<svg viewBox="0 0 44 48" width="28" height="30"><path d="M4 6c6 2 12 2 18-2 6 4 12 4 18 2 2 14 0 30-18 40C4 36 2 20 4 6z" fill="#fff" stroke="#13201a" stroke-width="2"/><path d="M6 8c5 1.5 11 1.5 16-1.5C27 9.5 33 9.5 38 8l.6 7H5.4z" fill="#c8102e"/><path d="M5.4 15h33.2c.2 10-3 22-16.6 29C8.4 37 5.2 25 5.4 15z" fill="#1f4e9c"/><text x="22" y="35" text-anchor="middle" fill="#fff" font-family="Overpass,sans-serif" font-weight="800" font-size="16">70</text></svg>'});
+  for(const k of [5,14,24,31,38])L.marker(I70[k],{icon:shield,interactive:false}).addTo(vLayer);
+  const lastEnd=segs.length?segs[segs.length-1].to:START;
+  L.polyline(routePath(lastEnd,stops[stops.length-1]),{color:"#7a857f",weight:4,opacity:.9,dashArray:"6 8"}).addTo(vLayer);
+  segs.forEach((g,i)=>L.polyline(g.path,{color:g.color,weight:7,opacity:.95}).bindTooltip(`Day ${i+1}: ${esc(shortPlace(g.from.place))} to ${esc(g.hotel?g.hotel.name:shortPlace(g.to.place))}`).addTo(vLayer));
+  all.forEach((s,i)=>L.circleMarker([s.lat,s.lon],{radius:i===0||i===all.length-1?7:5,color:"#13201a",weight:2,fillColor:"#fff",fillOpacity:1}).bindTooltip(esc(s.name)).addTo(vLayer));
+  segs.filter(g=>g.hotel).forEach((g,i)=>L.circleMarker([g.hotel.lat,g.hotel.lon],{radius:9,color:g.color,weight:4,fillColor:"#13201a",fillOpacity:1}).bindTooltip(`Night ${i+1} · ${esc(g.hotel.name)} · ${esc(dayName(dayKey(g.hotel.at)))}`).addTo(vLayer));
   if(here)dot(here,"#1f6fff",10,"You · "+esc(here.label||""));
-  setTimeout(()=>{vMap.invalidateSize();vMap.fitBounds(L.latLngBounds(all.map(s=>[s.lat,s.lon])).pad(0.06))},60);
+  setTimeout(()=>{vMap.invalidateSize();vMap.fitBounds(L.latLngBounds(all.map(s=>[s.lat,s.lon])).pad(0.08))},60);
 }
 
 // Views
