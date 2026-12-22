@@ -797,7 +797,7 @@ async function visual(){
     g.miles=o1!=null&&o2!=null&&o2>o1?{n:o2-o1,exact:true}:{n:pathLen(g.path)*1.05,exact:false};
     g.n=inside.length;
   }
-  $("vDays").innerHTML=segs.length?segs.map((g,i)=>`<li><b><span class="sw" style="background:${g.color}"></span>Day ${i+1}${g.open?" (today, so far)":""}: ${esc(shortPlace(g.from.place))} to ${esc(g.hotel?g.hotel.name:shortPlace(g.to.place))}</b><small>${esc(dayName(dayKey(g.from.at)))}${g.hotel?" · "+esc(g.hotel.place||""):""} · ${g.miles.exact?"":"≈ "}${Math.round(g.miles.n).toLocaleString()} mi · ${money(g.spent)} spent</small></li>`).join(""):'<li><small>Set your location or log a Hotel entry, and each day of the trip appears here in its own color.</small></li>';
+  $("vDays").innerHTML=segs.length?segs.map((g,i)=>`<li><b><span class="sw" style="background:${g.color}"></span>Day ${i+1}${g.open?" (today, so far)":""}: ${esc(shortPlace(g.from.place))} to ${esc(g.hotel?g.hotel.name:shortPlace(g.to.place))}</b><small>${esc(dayName(dayKey(g.to.at)))}${g.hotel?" · "+esc(g.hotel.place||""):""} · ${g.miles.exact?"":"≈ "}${Math.round(g.miles.n).toLocaleString()} mi · ${money(g.spent)} spent</small></li>`).join(""):'<li><small>Set your location or log a Hotel entry, and each day of the trip appears here in its own color.</small></li>';
   // map
   try{await loadLeaflet()}catch(e){$("vMap").innerHTML='<div class="ph muted">The map couldn\'t load. Check your signal and reopen Visual.</div>';return}
   if(!vMap){$("vMap").innerHTML="";vMap=L.map("vMap",{scrollWheelZoom:false});
