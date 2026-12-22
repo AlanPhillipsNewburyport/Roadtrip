@@ -123,7 +123,7 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
 .vkey i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
 .vkey i.me{background:#1f6fff}
 .vkey i.ln{width:22px;height:5px;border-radius:3px;border:0;box-shadow:none;vertical-align:3px}
-.vkey i.dash{background:repeating-linear-gradient(90deg,#7a857f 0 5px,transparent 5px 9px)}
+.vkey i.dash{background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 9px)}
 .sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-2px}
 .i70{background:none;border:0}
 .legs{list-style:none;margin:0;padding:0}
@@ -213,7 +213,7 @@ textarea{font:17px/1.45 Overpass,sans-serif;width:100%;padding:10px;border-radiu
 <section class="view" id="v-visual">
   <div class="vsum" id="vSum"></div>
   <div class="vmap" id="vMap" role="img" aria-label="Map of the route"></div>
-  <div class="vkey"><span><i class="ln" style="background:#1d4fa0"></i>I-70</span><span><i class="ln dash"></i>Route still ahead</span><span><i style="background:#fff;box-shadow:0 0 0 2px #13201a"></i>Stop</span><span><i style="background:#13201a"></i>Hotel</span><span><i class="me"></i>You</span><span>Each colored stretch is one day, hotel to hotel</span></div>
+  <div class="vkey"><span><i class="ln" style="background:#1d4fa04d;height:9px"></i>I-70</span><span><i class="ln dash"></i>Route still ahead</span><span><i style="background:#fff;box-shadow:0 0 0 2px #13201a"></i>Stop</span><span><i style="background:#13201a"></i>Hotel</span><span><i class="me"></i>You</span><span>Each colored stretch is one day, hotel to hotel</span></div>
   <div class="panel"><h2>Hotel stays</h2><ul class="log" id="vHotels"></ul></div>
   <div class="panel"><h2>Drive legs</h2><p class="muted" id="vLegNote"></p><ul class="legs" id="vLegs"></ul></div>
   <div class="panel"><h2>Days, hotel to hotel</h2><ul class="log" id="vDays"></ul></div>
@@ -782,7 +782,7 @@ async function visual(){
     const part=here&&i===nextI?Math.max(0,Math.min(1,1-hav(here,s)*ROAD/mi)):done?1:0;
     return `<li class="${done?"done":""}"><b>${esc(a.name.split(",")[0])} → ${esc(s.name)}</b><span>${Math.round(mi).toLocaleString()} mi</span><small>${hm(mi/mph)} · ${Math.round(cum).toLocaleString()} mi from Newburyport${here&&i===nextI?" · you're on this leg":""}</small><div class="bar"><i style="width:${Math.round(part*100)}%"></i></div></li>`}).join("");
   // segments: each Hotel entry ends a day
-  const SEG_C=["#c8102e","#1f6fff","#e08a00","#7b3fbf","#009e8f","#e4572e","#2e7d32","#d81b60","#5d4037","#0077b6"];
+  const SEG_C=["#c8102e","#e08a00","#8e44ad","#00a08a","#d81b60","#5aa02c","#e4572e","#6d4c41"];
   const pts=events.filter(e=>isFinite(e.lat)&&isFinite(e.lon)).sort((a,b)=>a.at-b.at);
   const segs=[];let segStart={...START,at:first||Date.now(),place:START.name};
   for(const h of hotels){segs.push({from:segStart,to:h,hotel:h});segStart={...h,place:h.place||h.name}}
@@ -805,12 +805,11 @@ async function visual(){
   if(vLayer)vLayer.remove();vLayer=L.layerGroup().addTo(vMap);
   const dot=(p,color,r,tip)=>L.circleMarker([p.lat,p.lon],{radius:r,color:"#fff",weight:2,fillColor:color,fillOpacity:1}).bindTooltip(tip).addTo(vLayer);
   // I-70 underneath, then the route still ahead, then each day's segment
-  L.polyline(I70,{color:"#fff",weight:11,opacity:.9}).addTo(vLayer);
-  L.polyline(I70,{color:"#1d4fa0",weight:7,opacity:.85}).bindTooltip("Interstate 70").addTo(vLayer);
+  L.polyline(I70,{color:"#1d4fa0",weight:14,opacity:.3}).bindTooltip("Interstate 70").addTo(vLayer);
   const shield=L.divIcon({className:"i70",iconSize:[28,30],iconAnchor:[14,15],html:'<svg viewBox="0 0 44 48" width="28" height="30"><path d="M4 6c6 2 12 2 18-2 6 4 12 4 18 2 2 14 0 30-18 40C4 36 2 20 4 6z" fill="#fff" stroke="#13201a" stroke-width="2"/><path d="M6 8c5 1.5 11 1.5 16-1.5C27 9.5 33 9.5 38 8l.6 7H5.4z" fill="#c8102e"/><path d="M5.4 15h33.2c.2 10-3 22-16.6 29C8.4 37 5.2 25 5.4 15z" fill="#1f4e9c"/><text x="22" y="35" text-anchor="middle" fill="#fff" font-family="Overpass,sans-serif" font-weight="800" font-size="16">70</text></svg>'});
   for(const k of [5,14,24,31,38])L.marker(I70[k],{icon:shield,interactive:false}).addTo(vLayer);
   const lastEnd=segs.length?segs[segs.length-1].to:START;
-  L.polyline(routePath(lastEnd,stops[stops.length-1]),{color:"#7a857f",weight:4,opacity:.9,dashArray:"6 8"}).addTo(vLayer);
+  L.polyline(routePath(lastEnd,stops[stops.length-1]),{color:"#13201a",weight:3,opacity:.8,dashArray:"5 7"}).addTo(vLayer);
   segs.forEach((g,i)=>L.polyline(g.path,{color:g.color,weight:7,opacity:.95}).bindTooltip(`Day ${i+1}: ${esc(shortPlace(g.from.place))} to ${esc(g.hotel?g.hotel.name:shortPlace(g.to.place))}`).addTo(vLayer));
   all.forEach((s,i)=>L.circleMarker([s.lat,s.lon],{radius:i===0||i===all.length-1?7:5,color:"#13201a",weight:2,fillColor:"#fff",fillOpacity:1}).bindTooltip(esc(s.name)).addTo(vLayer));
   segs.filter(g=>g.hotel).forEach((g,i)=>L.circleMarker([g.hotel.lat,g.hotel.lon],{radius:9,color:g.color,weight:4,fillColor:"#13201a",fillOpacity:1}).bindTooltip(`Night ${i+1} · ${esc(g.hotel.name)} · ${esc(dayName(dayKey(g.hotel.at)))}`).addTo(vLayer));
